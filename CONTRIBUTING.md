@@ -77,6 +77,12 @@ feat!: drop support for Node 18
 
 Don't hand-edit the `version` field in `package.json` and don't run `npm version` yourself. CI (`release-please`) maintains a standing release PR built from your commit types — merging that PR (a maintainer decision, not automatic) bumps the version, updates `CHANGELOG.md`, and tags the release. Just get the commit type right and the PR writes itself.
 
+## Licensing of contributions
+
+By submitting a contribution, you agree that your work is licensed under
+the project's MIT License (inbound = outbound). Don't paste code from
+sources under incompatible terms.
+
 ## Skipping hooks
 
 `--no-verify` exists for genuine exceptions, not as a default habit — it skips validation locally, but the same checks still run in CI, so skipping locally just moves the failure later.
