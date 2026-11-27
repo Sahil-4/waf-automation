@@ -215,3 +215,9 @@ src/
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Acknowledgements
+
+Built on [Playwright](https://playwright.dev/) (Apache-2.0) by Microsoft.
+Dependency and browser-engine license details are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
