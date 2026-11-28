@@ -3,7 +3,7 @@ import type { Step } from '../index';
 import type { RuntimeContext } from '../context';
 import type { Logger } from '../logger';
 
-function resolveSelector(step: Step): string {
+export function resolveSelector(step: Step): string {
   const sel = step.selector ?? '';
   if (step.selectorType === 'xpath') {
     return sel.startsWith('xpath=') ? sel : `xpath=${sel}`;

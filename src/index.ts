@@ -31,7 +31,14 @@ export type ActionType =
   | 'loop'
   | 'if'
   | 'if-else'
-  | 'break';
+  | 'break'
+  | 'assert-text'
+  | 'assert-visible'
+  | 'assert-not-exists'
+  | 'assert-url'
+  | 'assert-value'
+  | 'assert-count'
+  | 'assert-equals';
 
 export interface Condition {
   type: 'element-exists' | 'context-equals' | 'context-greater-than' | 'context-contains';
@@ -52,6 +59,9 @@ export interface Step {
   condition?: Condition;
   steps?: Step[];
   elseSteps?: Step[];
+  mode?: 'equals' | 'contains' | 'regex';
+  op?: 'eq' | 'gte' | 'lte';
+  soft?: boolean;
 }
 
 export interface WafConfig {

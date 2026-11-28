@@ -136,6 +136,22 @@ describe('executeSteps — onError handling', () => {
   });
 });
 
+describe('executeSteps — soft failures', () => {
+  it('logs soft-failed with the message and continues to the next step', async () => {
+    vi.mocked(dispatch).mockResolvedValueOnce({ softFailure: 'nope' }).mockResolvedValueOnce({});
+    const logger = new Logger();
+    const steps: Step[] = [{ action: 'assert-equals', soft: true }, { action: 'click' }];
+
+    await executeSteps(steps, makeContext(), page, browser, logger, config);
+
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(logger.getLogs()).toEqual([
+      expect.objectContaining({ status: 'soft-failed', error: 'nope' }),
+      expect.objectContaining({ status: 'success' }),
+    ]);
+  });
+});
+
 describe('executeSteps — logging guarantees', () => {
   it('records a log entry for every attempted step, even one that fails during interpolation itself', async () => {
     const context = makeContext();

@@ -11,6 +11,16 @@ import { scrapeText, scrapeAttribute, scrapeAll, elementExists } from './read';
 import { storeValue, logMessage } from './context';
 import { saveToFile, screenshot } from './output';
 import { loopAction, ifAction, ifElseAction, breakAction } from './control';
+import {
+  assertText,
+  assertVisible,
+  assertNotExists,
+  assertUrl,
+  assertValue,
+  assertCount,
+  assertEquals,
+  AssertionConfigError,
+} from './assert';
 
 export type ExecuteStepsFn = (
   steps: Step[],
@@ -22,6 +32,28 @@ export type ExecuteStepsFn = (
 
 export interface DispatchResult {
   browserHandle?: BrowserHandle;
+  softFailure?: string;
+}
+
+async function runAssertion(
+  assertion: typeof assertText,
+  step: Step,
+  context: RuntimeContext,
+  page: Page,
+  browser: Browser,
+  logger: Logger,
+): Promise<DispatchResult> {
+  try {
+    await assertion(step, context, page, browser, logger);
+    return {};
+  } catch (err) {
+    if (!step.soft || err instanceof AssertionConfigError) {
+      throw err;
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    logger.warn(`Soft assertion failed: ${message}`);
+    return { softFailure: message };
+  }
 }
 
 export async function dispatch(
@@ -123,6 +155,21 @@ export async function dispatch(
     case 'break':
       await breakAction(step, context, page, browser, logger);
       return {};
+
+    case 'assert-text':
+      return runAssertion(assertText, step, context, page, browser, logger);
+    case 'assert-visible':
+      return runAssertion(assertVisible, step, context, page, browser, logger);
+    case 'assert-not-exists':
+      return runAssertion(assertNotExists, step, context, page, browser, logger);
+    case 'assert-url':
+      return runAssertion(assertUrl, step, context, page, browser, logger);
+    case 'assert-value':
+      return runAssertion(assertValue, step, context, page, browser, logger);
+    case 'assert-count':
+      return runAssertion(assertCount, step, context, page, browser, logger);
+    case 'assert-equals':
+      return runAssertion(assertEquals, step, context, page, browser, logger);
 
     default: {
       const exhaustive: never = step.action;

@@ -48,6 +48,17 @@ vi.mock('./control', () => ({
   ifElseAction: vi.fn().mockResolvedValue(undefined),
   breakAction: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('./assert', async (importOriginal) => ({
+  // keep the real AssertionConfigError class so dispatch's instanceof check is exercised
+  ...(await importOriginal<typeof import('./assert')>()),
+  assertText: vi.fn().mockResolvedValue(undefined),
+  assertVisible: vi.fn().mockResolvedValue(undefined),
+  assertNotExists: vi.fn().mockResolvedValue(undefined),
+  assertUrl: vi.fn().mockResolvedValue(undefined),
+  assertValue: vi.fn().mockResolvedValue(undefined),
+  assertCount: vi.fn().mockResolvedValue(undefined),
+  assertEquals: vi.fn().mockResolvedValue(undefined),
+}));
 
 import { browserOpen, browserClose } from './browser';
 import { navigate, reload, goBack } from './navigation';
@@ -57,11 +68,21 @@ import { scrapeText, scrapeAttribute, scrapeAll, elementExists } from './read';
 import { storeValue, logMessage } from './context';
 import { saveToFile, screenshot } from './output';
 import { loopAction, ifAction, ifElseAction, breakAction } from './control';
+import {
+  assertText,
+  assertVisible,
+  assertNotExists,
+  assertUrl,
+  assertValue,
+  assertCount,
+  assertEquals,
+  AssertionConfigError,
+} from './assert';
 
 const context = {} as RuntimeContext;
 const page = { id: 'real-page' } as unknown as Page;
 const browser = { id: 'real-browser' } as unknown as Browser;
-const logger = {} as Logger;
+const logger = { warn: vi.fn() } as unknown as Logger;
 const config = { name: 't', browser: { headless: true }, steps: [] } as WafConfig;
 const executeStepsFn = vi.fn().mockResolvedValue(undefined);
 
@@ -98,6 +119,13 @@ describe('dispatch — uniform (step, context, page, browser, logger) routes', (
     ['save-to-file', saveToFile as ReturnType<typeof vi.fn>],
     ['screenshot', screenshot as ReturnType<typeof vi.fn>],
     ['break', breakAction as ReturnType<typeof vi.fn>],
+    ['assert-text', assertText as ReturnType<typeof vi.fn>],
+    ['assert-visible', assertVisible as ReturnType<typeof vi.fn>],
+    ['assert-not-exists', assertNotExists as ReturnType<typeof vi.fn>],
+    ['assert-url', assertUrl as ReturnType<typeof vi.fn>],
+    ['assert-value', assertValue as ReturnType<typeof vi.fn>],
+    ['assert-count', assertCount as ReturnType<typeof vi.fn>],
+    ['assert-equals', assertEquals as ReturnType<typeof vi.fn>],
   ];
 
   it.each(cases)(
@@ -147,6 +175,56 @@ describe('dispatch — control-flow routes (extra executeStepsFn arg)', () => {
     const step = makeStep('if-else');
     await dispatch(step, context, page, browser, logger, config, executeStepsFn);
     expect(ifElseAction).toHaveBeenCalledWith(step, context, page, browser, logger, executeStepsFn);
+  });
+});
+
+describe('dispatch — soft assertions', () => {
+  const cases: [ActionType, typeof assertText][] = [
+    ['assert-text', assertText],
+    ['assert-visible', assertVisible],
+    ['assert-not-exists', assertNotExists],
+    ['assert-url', assertUrl],
+    ['assert-value', assertValue],
+    ['assert-count', assertCount],
+    ['assert-equals', assertEquals],
+  ];
+
+  it.each(cases)('%s: soft true returns softFailure and warns', async (action, handler) => {
+    vi.mocked(handler).mockRejectedValueOnce(new Error('nope'));
+    const step = makeStep(action, { soft: true });
+
+    await expect(
+      dispatch(step, context, page, browser, logger, config, executeStepsFn),
+    ).resolves.toEqual({ softFailure: 'nope' });
+    expect(logger.warn).toHaveBeenCalledWith('Soft assertion failed: nope');
+  });
+
+  it.each(cases)('%s: soft unset or false rethrows', async (action, handler) => {
+    for (const soft of [undefined, false]) {
+      vi.mocked(handler).mockRejectedValueOnce(new Error('nope'));
+      await expect(
+        dispatch(
+          makeStep(action, { soft }),
+          context,
+          page,
+          browser,
+          logger,
+          config,
+          executeStepsFn,
+        ),
+      ).rejects.toThrow('nope');
+    }
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('does not soften an AssertionConfigError', async () => {
+    vi.mocked(assertCount).mockRejectedValueOnce(new AssertionConfigError('bad op'));
+    const step = makeStep('assert-count', { soft: true });
+
+    await expect(
+      dispatch(step, context, page, browser, logger, config, executeStepsFn),
+    ).rejects.toThrow('bad op');
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });
 

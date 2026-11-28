@@ -4,7 +4,7 @@ export interface StepLogEntry {
   stepIndex: number;
   label: string;
   action: ActionType;
-  status: 'success' | 'failed' | 'skipped' | 'ignored';
+  status: 'success' | 'failed' | 'skipped' | 'ignored' | 'soft-failed';
   durationMs: number;
   error?: string;
 }
@@ -55,6 +55,8 @@ export class Logger {
       console.error(`[waf] ✗ ${label} (${step.action}) — Error: ${error ?? 'unknown'}`);
     } else if (status === 'ignored') {
       console.warn(`[waf] ~ ${label} (${step.action}) ignored — ${error ?? 'unknown'}`);
+    } else if (status === 'soft-failed') {
+      console.warn(`[waf] ~ ${label} (${step.action}) soft-failed — ${error ?? 'unknown'}`);
     } else if (status === 'skipped') {
       console.log(`[waf] - ${label} (${step.action}) skipped`);
     }

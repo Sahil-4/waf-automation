@@ -68,7 +68,12 @@ export async function executeSteps(
         currentPage = result.browserHandle.page;
       }
 
-      logger.stepEnd(i, step, 'success', Date.now() - startMs);
+      const durationMs = Date.now() - startMs;
+      if (result.softFailure !== undefined) {
+        logger.stepEnd(i, step, 'soft-failed', durationMs, result.softFailure);
+      } else {
+        logger.stepEnd(i, step, 'success', durationMs);
+      }
     } catch (err) {
       const durationMs = Date.now() - startMs;
 

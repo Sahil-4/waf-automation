@@ -63,6 +63,13 @@ describe('Logger', () => {
     expect(console.warn).toHaveBeenCalledWith('[waf] ~ Step C (log) ignored — meh');
   });
 
+  it('stepEnd() with status soft-failed records the error and logs via console.warn', () => {
+    const logger = new Logger();
+    logger.stepEnd(0, makeStep({ label: 'Step E' }), 'soft-failed', 5, 'nope');
+    expect(logger.getLogs()[0]).toMatchObject({ status: 'soft-failed', error: 'nope' });
+    expect(console.warn).toHaveBeenCalledWith('[waf] ~ Step E (log) soft-failed — nope');
+  });
+
   it('stepEnd() with status skipped logs via console.log', () => {
     const logger = new Logger();
     logger.stepEnd(0, makeStep({ label: 'Step D' }), 'skipped', 0);
