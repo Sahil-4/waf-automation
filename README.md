@@ -68,7 +68,7 @@ Sample output:
 [waf] ✓ Capture page screenshot (screenshot) 210ms
 [waf] ✓ Close browser (browser-close) 56ms
 
-[waf] Run complete: 6 steps | ✓ 6 passed | ✗ 0 failed | ~ 0 ignored | 1252ms
+[waf] Run complete: 6 steps | ✓ 6 passed | ✗ 0 failed | ~ 0 ignored | ~ 0 soft-failed | 1252ms
 ```
 
 ## Quick start (library)

@@ -80,6 +80,7 @@ export interface WafConfig {
 export interface RunResult {
   status: 'success' | 'failed';
   failedStep: Step | null;
+  softFailures: StepLogEntry[];
   context: Record<string, unknown>;
   log: StepLogEntry[];
   durationMs: number;
@@ -101,6 +102,7 @@ export async function run(options: {
     return {
       status: 'failed',
       failedStep: null,
+      softFailures: [],
       context: {},
       log: logger.getLogs(),
       durationMs: Date.now() - startMs,
@@ -123,6 +125,7 @@ export async function run(options: {
     return {
       status: 'success',
       failedStep: null,
+      softFailures: [],
       context: context.all(),
       log: logger.getLogs(),
       durationMs: Date.now() - startMs,
@@ -145,17 +148,29 @@ export async function run(options: {
     return {
       status: 'failed',
       failedStep,
+      softFailures: logs.filter((l) => l.status === 'soft-failed'),
       context: context.all(),
       log: logs,
       durationMs: Date.now() - startMs,
     };
   }
 
+  const logs = logger.getLogs();
+  const softFailures = logs.filter((l) => l.status === 'soft-failed');
+  if (softFailures.length > 0) {
+    // stepIndex is only correct for a top-level soft failure. One logged inside a nested
+    // loop/if/if-else block indexes into the wrong array and can resolve to an unrelated
+    // top-level step, not just null, because soft failures (unlike thrown errors) never
+    // propagate up to get re-logged at the right index. Known limitation: see .claude/CONTEXT.md.
+    failedStep = config.steps[softFailures[0].stepIndex] ?? null;
+  }
+
   return {
-    status: 'success',
-    failedStep: null,
+    status: softFailures.length > 0 ? 'failed' : 'success',
+    failedStep,
+    softFailures,
     context: context.all(),
-    log: logger.getLogs(),
+    log: logs,
     durationMs: Date.now() - startMs,
   };
 }

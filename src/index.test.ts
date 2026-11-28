@@ -31,6 +31,7 @@ describe('run — dry-run mode', () => {
   it('returns success without calling executeSteps', async () => {
     const result = await run({ config: makeConfig(), dryRun: true });
     expect(result.status).toBe('success');
+    expect(result.softFailures).toEqual([]);
     expect(executeSteps).not.toHaveBeenCalled();
   });
 
@@ -87,6 +88,7 @@ describe('run — success/failure mapping', () => {
     const result = await run({ config: makeConfig() });
     expect(result.status).toBe('success');
     expect(result.failedStep).toBeNull();
+    expect(result.softFailures).toEqual([]);
     expect(typeof result.durationMs).toBe('number');
   });
 
@@ -104,6 +106,78 @@ describe('run — success/failure mapping', () => {
 
     expect(result.status).toBe('failed');
     expect(result.failedStep).toEqual(failingStep);
+    expect(result.softFailures).toEqual([]);
+  });
+
+  it('keeps earlier soft failures on a hard failure, with failedStep on the step that threw', async () => {
+    const softStep = { action: 'assert-equals' as const, soft: true };
+    const failingStep = { action: 'click' as const };
+
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger: Logger) => {
+      logger.stepEnd(0, softStep, 'soft-failed', 1, 'nope');
+      logger.stepEnd(1, failingStep, 'failed', 5, 'boom');
+      throw new Error('boom');
+    });
+
+    const result = await run({ config: makeConfig({ steps: [softStep, failingStep] }) });
+
+    expect(result.status).toBe('failed');
+    expect(result.failedStep).toEqual(failingStep);
+    expect(result.softFailures).toEqual([
+      expect.objectContaining({ stepIndex: 0, status: 'soft-failed', error: 'nope' }),
+    ]);
+  });
+});
+
+describe('run — soft failures', () => {
+  const softStep = { action: 'assert-equals' as const, soft: true };
+  const logStep = { action: 'log' as const };
+
+  it('returns failed for a soft-only run, pointing failedStep at that step', async () => {
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger: Logger) => {
+      logger.stepEnd(0, softStep, 'soft-failed', 1, 'nope');
+      return Promise.resolve({ page, browser });
+    });
+
+    const result = await run({ config: makeConfig({ steps: [softStep] }) });
+
+    expect(result.status).toBe('failed');
+    expect(result.failedStep).toEqual(softStep);
+    expect(result.softFailures).toEqual(result.log);
+    expect(result.softFailures).toHaveLength(1);
+  });
+
+  it('lists only the soft-failed entries when other steps succeeded', async () => {
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger: Logger) => {
+      logger.stepEnd(0, logStep, 'success', 1);
+      logger.stepEnd(1, softStep, 'soft-failed', 1, 'nope');
+      return Promise.resolve({ page, browser });
+    });
+
+    const result = await run({ config: makeConfig({ steps: [logStep, softStep] }) });
+
+    expect(result.status).toBe('failed');
+    expect(result.failedStep).toEqual(softStep);
+    expect(result.softFailures).toEqual([
+      expect.objectContaining({ stepIndex: 1, status: 'soft-failed' }),
+    ]);
+  });
+
+  // Pins a known limitation, not desired behaviour: a child's index is read against config.steps.
+  it('resolves failedStep to an unrelated top-level step for a nested soft failure', async () => {
+    const ifStep = { action: 'if' as const, steps: [softStep] };
+
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger: Logger) => {
+      logger.stepEnd(0, logStep, 'success', 1);
+      logger.stepEnd(0, softStep, 'soft-failed', 1, 'nope'); // child index inside the if block
+      logger.stepEnd(1, ifStep, 'success', 2);
+      return Promise.resolve({ page, browser });
+    });
+
+    const result = await run({ config: makeConfig({ steps: [logStep, ifStep] }) });
+
+    expect(result.status).toBe('failed');
+    expect(result.failedStep).toEqual(logStep);
   });
 });
 
@@ -113,6 +187,7 @@ describe('run — loadConfig failure', () => {
     const result = await run({ config: './missing.yaml' });
     expect(result.status).toBe('failed');
     expect(result.failedStep).toBeNull();
+    expect(result.softFailures).toEqual([]);
     expect(executeSteps).not.toHaveBeenCalled();
   });
 
