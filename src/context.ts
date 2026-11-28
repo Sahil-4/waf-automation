@@ -28,8 +28,22 @@ export class RuntimeContext {
 
   interpolate(str: string): string {
     return str.replace(/\{\{ctx\.([^}]+)\}\}/g, (_match, key: string) => {
-      if (this.store.has(key)) {
-        const val = this.store.get(key);
+      let found = this.store.has(key);
+      let val = this.store.get(key);
+      // An exact key wins, so names containing dots keep working; otherwise read it as a path.
+      if (!found) {
+        const [root, ...path] = key.split('.');
+        found = this.store.has(root);
+        val = this.store.get(root);
+        for (const segment of path) {
+          if (typeof val !== 'object' || val === null || !Object.hasOwn(val, segment)) {
+            found = false;
+            break;
+          }
+          val = (val as Record<string, unknown>)[segment];
+        }
+      }
+      if (found) {
         if (val === null || val === undefined) return '';
         if (typeof val === 'string') return val;
         if (typeof val === 'number' || typeof val === 'boolean') return String(val);

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Response Page</title>
+  </head>
+  <body>
+    <button id="create-button">Create</button>
+    <input id="key-fetch-input" type="text" />
+
+    <script>
+      // tests intercept this path with page.route(); the catch keeps unrouted cases quiet
+      const post = () => fetch('/api/items', { method: 'POST' }).catch(() => {});
+
+      document.getElementById('create-button').addEventListener('click', post);
+      document.getElementById('key-fetch-input').addEventListener('keyup', (event) => {
+        if (event.key === 'Enter') {
+          post();
+        }
+      });
+    </script>
+  </body>
+</html>

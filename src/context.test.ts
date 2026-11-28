@@ -98,6 +98,37 @@ describe('RuntimeContext', () => {
     expect(ctx.interpolate('{{ctx.a}}-{{ctx.b}}')).toBe('foo-bar');
   });
 
+  it('resolves a dot path three levels deep, including array indexes', () => {
+    const ctx = new RuntimeContext(makeConfig(), new Logger());
+    ctx.set('created', { body: { data: { id: 42 } }, list: [{ name: 'first' }] });
+    expect(ctx.interpolate('/faq/{{ctx.created.body.data.id}}')).toBe('/faq/42');
+    expect(ctx.interpolate('{{ctx.created.list.0.name}}')).toBe('first');
+    expect(ctx.interpolate('{{ctx.created.body.data}}')).toBe('{"id":42}');
+  });
+
+  it.each([
+    ['a missing nested property', 'created.body.missing'],
+    ['a path into a string', 'name.x'],
+    ['a path into null', 'nothing.x'],
+    ['an inherited property', 'created.constructor'],
+    ['a missing root', 'absent.body'],
+  ])('leaves %s as-is and warns', (_case, key) => {
+    const logger = new Logger();
+    const warnSpy = vi.spyOn(logger, 'warn');
+    const ctx = new RuntimeContext(makeConfig(), logger);
+    ctx.set('created', { body: {} });
+    ctx.set('name', 'world');
+    ctx.set('nothing', null);
+    expect(ctx.interpolate(`{{ctx.${key}}}`)).toBe(`{{ctx.${key}}}`);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(`{{ctx.${key}}}`));
+  });
+
+  it('resolves a flat key containing a dot before trying it as a nested path', () => {
+    const ctx = new RuntimeContext(makeConfig({ 'page.title': 'flat' }), new Logger());
+    ctx.set('page', { title: 'nested' });
+    expect(ctx.interpolate('{{ctx.page.title}}')).toBe('flat');
+  });
+
   it('passes through a string with no tokens unchanged', () => {
     const ctx = new RuntimeContext(makeConfig(), new Logger());
     expect(ctx.interpolate('no tokens here')).toBe('no tokens here');

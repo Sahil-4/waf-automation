@@ -21,6 +21,7 @@ import {
   assertEquals,
   AssertionConfigError,
 } from './assert';
+import { runWithResponseWait } from './response';
 
 export type ExecuteStepsFn = (
   steps: Step[],
@@ -85,7 +86,7 @@ export async function dispatch(
       return {};
 
     case 'click':
-      await click(step, context, page, browser, logger);
+      await runWithResponseWait(click, step, context, page, browser, logger);
       return {};
     case 'type':
       await typeText(step, context, page, browser, logger);
@@ -94,7 +95,7 @@ export async function dispatch(
       await clear(step, context, page, browser, logger);
       return {};
     case 'press-key':
-      await pressKey(step, context, page, browser, logger);
+      await runWithResponseWait(pressKey, step, context, page, browser, logger);
       return {};
     case 'select-option':
       await selectOption(step, context, page, browser, logger);

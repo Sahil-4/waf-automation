@@ -62,6 +62,12 @@ export interface Step {
   mode?: 'equals' | 'contains' | 'regex';
   op?: 'eq' | 'gte' | 'lte';
   soft?: boolean;
+  waitForResponse?: {
+    url: string;
+    method?: string;
+    status?: number;
+    store?: string;
+  };
 }
 
 export interface WafConfig {
