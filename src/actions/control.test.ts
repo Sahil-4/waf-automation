@@ -248,6 +248,97 @@ describe('loopAction', () => {
   });
 });
 
+describe('loopAction — items', () => {
+  /** Runs the loop, returning what `ctx[key]` held on each pass. */
+  async function seen(step: Partial<Step>, key = 'item', context = makeContext()) {
+    const values: unknown[] = [];
+    await loopAction({ action: 'loop', ...step }, context, page, browser, new Logger(), () => {
+      values.push(context.get(key));
+      return Promise.resolve();
+    });
+    return values;
+  }
+
+  it('runs once per entry in order, bound to "item" and left on the last one', async () => {
+    const context = makeContext();
+    const items = [{ path: '/a' }, { path: '/b' }];
+
+    expect(await seen({ items }, 'item', context)).toEqual(items);
+    expect(context.get('item')).toEqual({ path: '/b' });
+  });
+
+  it('binds entries to a custom "as" name', async () => {
+    expect(await seen({ items: ['x', 'y'], as: 'module' }, 'module')).toEqual(['x', 'y']);
+  });
+
+  it('runs zero times for an empty list', async () => {
+    expect(await seen({ items: [] })).toEqual([]);
+  });
+
+  it('stops at a break', async () => {
+    const executeStepsFn = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new BreakSignal());
+    const context = makeContext();
+
+    await loopAction(
+      { action: 'loop', items: [1, 2, 3] },
+      context,
+      page,
+      browser,
+      new Logger(),
+      executeStepsFn,
+    );
+
+    expect(executeStepsFn).toHaveBeenCalledTimes(2);
+    expect(context.get('item')).toBe(2);
+  });
+
+  it('propagates a non-BreakSignal error and stops', async () => {
+    const executeStepsFn = vi.fn().mockRejectedValue(new Error('real failure'));
+
+    await expect(
+      loopAction(
+        { action: 'loop', items: [1, 2] },
+        makeContext(),
+        page,
+        browser,
+        new Logger(),
+        executeStepsFn,
+      ),
+    ).rejects.toThrow('real failure');
+    expect(executeStepsFn).toHaveBeenCalledTimes(1);
+  });
+
+  const condition: Condition = { type: 'element-exists', selector: '#x' };
+
+  it.each([
+    ['both condition and items', { condition, items: [1] }, 'exactly one of condition or items'],
+    ['neither', {}, 'requires a condition, or items'],
+    ['a string for items', { items: 'abc' }, '"items" must be an array'],
+    ['null items', { items: null }, '"items" must be an array'],
+    ['an empty "as"', { items: [1], as: '' }, '"as" must be'],
+    ['a dotted "as"', { items: [1], as: 'a.b' }, '"as" must be'],
+    ['a non-string "as"', { items: [1], as: 3 }, '"as" must be'],
+    ['a null "as"', { items: [1], as: null }, '"as" must be'],
+  ])('throws before running anything, given %s', async (_case, fields, message) => {
+    const executeStepsFn = vi.fn();
+
+    await expect(
+      loopAction(
+        { action: 'loop', ...(fields as Partial<Step>) },
+        makeContext(),
+        page,
+        browser,
+        new Logger(),
+        executeStepsFn,
+      ),
+    ).rejects.toThrow(message);
+    expect(executeStepsFn).not.toHaveBeenCalled();
+  });
+});
+
 describe('ifAction', () => {
   it('throws if the step has no condition', async () => {
     await expect(

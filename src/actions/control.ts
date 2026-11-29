@@ -49,6 +49,20 @@ export async function evaluateCondition(
   }
 }
 
+function itemKey(step: Step): string {
+  const key: unknown = step.as === undefined ? 'item' : step.as;
+  // a dotted name could never be read back: {{ctx.a.b}} means field "b" of "a"
+  if (typeof key !== 'string' || key === '' || key.includes('.')) {
+    throw new Error('loop "as" must be a non-empty string without dots');
+  }
+  return key;
+}
+
+/**
+ * Runs `steps` once per `items` entry, or while `condition` is true. A `break` ends the loop.
+ * Each entry is stored in `ctx[as]`, which keeps the last one after the loop.
+ * Throws if the step has neither or both of `condition` and `items`, or `items`/`as` is invalid.
+ */
 export async function loopAction(
   step: Step,
   context: RuntimeContext,
@@ -63,20 +77,46 @@ export async function loopAction(
     logger: Logger,
   ) => Promise<void>,
 ): Promise<void> {
-  if (!step.condition) {
-    throw new Error('loop action requires a condition');
+  const { condition, items } = step;
+  if (condition && items !== undefined) {
+    throw new Error('loop action requires exactly one of condition or items, got both');
   }
   const childSteps = step.steps ?? [];
 
-  while (await evaluateCondition(step.condition, context, page)) {
+  /** Runs the body once. Returns false if it hit `break`. */
+  const runBody = async (): Promise<boolean> => {
     try {
       await executeSteps(childSteps, context, page, browser, logger);
+      return true;
     } catch (err) {
       if (err instanceof BreakSignal) {
         logger.info('Loop exited via break');
-        break;
+        return false;
       }
       throw err;
+    }
+  };
+
+  if (items !== undefined) {
+    if (!Array.isArray(items)) {
+      throw new Error('loop "items" must be an array');
+    }
+    const key = itemKey(step);
+    for (const entry of items) {
+      context.set(key, entry);
+      if (!(await runBody())) {
+        break;
+      }
+    }
+    return;
+  }
+
+  if (!condition) {
+    throw new Error('loop action requires a condition, or items');
+  }
+  while (await evaluateCondition(condition, context, page)) {
+    if (!(await runBody())) {
+      break;
     }
   }
 }

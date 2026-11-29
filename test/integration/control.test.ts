@@ -7,6 +7,7 @@ import { Logger } from '../../src/logger';
 import type { Step, WafConfig } from '../../src/index';
 
 const fixtureUrl = 'file://' + path.resolve(__dirname, '../fixtures/sample-page.html');
+const pageTwoUrl = 'file://' + path.resolve(__dirname, '../fixtures/page-two.html');
 const config: WafConfig = { name: 't', browser: { headless: true }, steps: [] };
 
 let browser: Browser;
@@ -78,5 +79,42 @@ describe('loop — with break, against a real element-exists condition', () => {
     await executeSteps(steps, ctx, page, browser, new Logger(), config);
 
     expect(ctx.get('iterations')).toBe('ran');
+  });
+});
+
+describe('loop — over items, against real pages', () => {
+  it('interpolates each entry into the body steps', async () => {
+    const ctx = makeContext();
+    const logger = new Logger();
+    const steps: Step[] = [
+      {
+        action: 'loop',
+        as: 'module',
+        items: [
+          { path: fixtureUrl, selector: '#exists-target', text: 'I exist' },
+          { path: pageTwoUrl, selector: '#heading', text: 'Page Two' },
+        ],
+        steps: [
+          { action: 'navigate', argument: '{{ctx.module.path}}' },
+          {
+            action: 'assert-text',
+            selector: '{{ctx.module.selector}}',
+            argument: '{{ctx.module.text}}',
+            mode: 'equals',
+          },
+        ],
+      },
+    ];
+
+    await executeSteps(steps, ctx, page, browser, logger, config);
+
+    expect(page.url()).toBe(pageTwoUrl);
+    expect(logger.getLogs().map((l) => [l.action, l.status])).toEqual([
+      ['navigate', 'success'],
+      ['assert-text', 'success'],
+      ['navigate', 'success'],
+      ['assert-text', 'success'],
+      ['loop', 'success'],
+    ]);
   });
 });

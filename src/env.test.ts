@@ -77,6 +77,8 @@ describe('validateTokens — misplaced tokens', () => {
     ['steps[0].label', { label: '{{ctx.x}}' }],
     ['steps[0].waitForResponse.url', { waitForResponse: { url: '**/{{ctx.id}}' } }],
     ['steps[0].prefix', { prefix: '{{env.PW}}' }],
+    ['steps[0].items[0].path', { items: [{ path: '/{{ctx.id}}' }] }],
+    ['steps[0].as', { as: '{{ctx.name}}' }],
     ['steps[0].condition.type', { condition: { type: '{{ctx.t}}' } }],
     ['steps[0].condition', { condition: '{{ctx.t}}' }],
     ['steps[0].steps', { steps: '{{ctx.t}}' }],

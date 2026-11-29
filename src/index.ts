@@ -62,6 +62,10 @@ export interface Step {
   condition?: Condition;
   steps?: Step[];
   elseSteps?: Step[];
+  /** `loop` only, instead of `condition`: literal entries, one iteration each. Not interpolated. */
+  items?: unknown[];
+  /** Context key each `items` entry is bound to. Defaults to `item`; no dots. */
+  as?: string;
   mode?: 'equals' | 'contains' | 'regex';
   op?: 'eq' | 'gte' | 'lte';
   soft?: boolean;
