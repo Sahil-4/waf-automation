@@ -22,6 +22,7 @@ import {
   AssertionConfigError,
 } from './assert';
 import { runWithResponseWait } from './response';
+import { saveStorageState } from './session';
 
 export type ExecuteStepsFn = (
   steps: Step[],
@@ -171,6 +172,10 @@ export async function dispatch(
       return runAssertion(assertCount, step, context, page, browser, logger);
     case 'assert-equals':
       return runAssertion(assertEquals, step, context, page, browser, logger);
+
+    case 'save-storage-state':
+      await saveStorageState(step, context, page, browser, logger);
+      return {};
 
     default: {
       const exhaustive: never = step.action;

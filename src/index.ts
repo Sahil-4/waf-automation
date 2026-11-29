@@ -38,7 +38,8 @@ export type ActionType =
   | 'assert-url'
   | 'assert-value'
   | 'assert-count'
-  | 'assert-equals';
+  | 'assert-equals'
+  | 'save-storage-state';
 
 export interface Condition {
   type: 'element-exists' | 'context-equals' | 'context-greater-than' | 'context-contains';
@@ -78,6 +79,7 @@ export interface WafConfig {
     engine?: 'chromium' | 'firefox' | 'webkit';
     viewport?: { width: number; height: number };
     userAgent?: string;
+    storageState?: string;
   };
   variables?: Record<string, string>;
   steps: Step[];

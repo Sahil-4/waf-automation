@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import { chromium, firefox, webkit, type Browser, type Page } from 'playwright';
 import type { Step, WafConfig } from '../index';
 import type { RuntimeContext } from '../context';
@@ -33,7 +35,27 @@ export async function browserOpen(
     contextOptions.userAgent = config.browser.userAgent;
   }
 
-  const browserContext = await browser.newContext(contextOptions);
+  if (config.browser.storageState) {
+    const resolved = path.resolve(config.browser.storageState);
+    const exists = await fs.access(resolved).then(
+      () => true,
+      () => false,
+    );
+    if (exists) {
+      contextOptions.storageState = resolved;
+    } else {
+      logger.info(`No storage state at "${resolved}", starting a fresh session`);
+    }
+  }
+
+  let browserContext: Awaited<ReturnType<Browser['newContext']>>;
+  try {
+    browserContext = await browser.newContext(contextOptions);
+  } catch (err) {
+    // The caller never gets a handle, so close here. A close failure must not mask `err`.
+    await browser.close().catch(() => {});
+    throw err;
+  }
   const page = await browserContext.newPage();
 
   if (step.argument) {

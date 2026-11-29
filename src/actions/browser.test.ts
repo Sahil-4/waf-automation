@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import { chromium, firefox, webkit } from 'playwright';
 import type { Page } from 'playwright';
 import { browserOpen, browserClose } from './browser';
@@ -190,6 +193,74 @@ describe('browserOpen — initial navigation', () => {
     );
     expect(handle).toHaveProperty('browser');
     expect(handle).toHaveProperty('page');
+  });
+});
+
+describe('browserOpen — storage state', () => {
+  let tmpDir: string;
+  let existing: string;
+
+  beforeAll(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'waf-storage-'));
+    existing = path.join(tmpDir, 'state.json');
+    await fs.writeFile(existing, '{"cookies":[],"origins":[]}', 'utf-8');
+  });
+
+  afterAll(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  function open(overrides: Partial<WafConfig['browser']>, logger = new Logger()) {
+    return browserOpen(
+      { action: 'browser-open' },
+      makeContext(),
+      null,
+      null,
+      logger,
+      makeConfig(overrides),
+    );
+  }
+
+  async function contextOptions() {
+    const browser = await chromium.launch();
+    return vi.mocked(browser.newContext).mock.calls.at(-1)?.[0];
+  }
+
+  it('passes the resolved path to newContext when the file exists', async () => {
+    await open({ storageState: path.relative(process.cwd(), existing) });
+    expect(await contextOptions()).toHaveProperty('storageState', existing);
+  });
+
+  it('omits storageState and logs when the file does not exist', async () => {
+    const logger = new Logger();
+    const info = vi.spyOn(logger, 'info');
+    await open({ storageState: path.join(tmpDir, 'missing.json') }, logger);
+
+    expect(await contextOptions()).not.toHaveProperty('storageState');
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('No storage state'));
+  });
+
+  it('omits storageState when the key is absent', async () => {
+    await open({});
+    expect(await contextOptions()).not.toHaveProperty('storageState');
+  });
+
+  it('closes the browser and rethrows the original error when newContext fails', async () => {
+    const browser = await chromium.launch();
+    const failure = new Error('bad state file');
+    vi.mocked(browser.newContext).mockRejectedValueOnce(failure);
+
+    await expect(open({ storageState: existing })).rejects.toBe(failure);
+    expect(browser.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the original error when closing the browser also fails', async () => {
+    const browser = await chromium.launch();
+    const failure = new Error('bad state file');
+    vi.mocked(browser.newContext).mockRejectedValueOnce(failure);
+    vi.mocked(browser.close).mockRejectedValueOnce(new Error('close failed'));
+
+    await expect(open({})).rejects.toBe(failure);
   });
 });
 
