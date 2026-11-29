@@ -195,6 +195,24 @@ describe('executeSteps — browser handle propagation', () => {
     );
   });
 
+  it('reports each new handle once, even when a later step throws', async () => {
+    const newPage = { id: 'new-page' } as unknown as Page;
+    const newBrowser = { id: 'new-browser' } as unknown as Browser;
+    vi.mocked(dispatch)
+      .mockResolvedValueOnce({ browserHandle: { browser: newBrowser, page: newPage } })
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('boom'));
+    const onHandleChange = vi.fn();
+    const steps: Step[] = [{ action: 'browser-open' }, { action: 'click' }, { action: 'click' }];
+
+    await expect(
+      executeSteps(steps, makeContext(), page, browser, new Logger(), config, onHandleChange),
+    ).rejects.toThrow('boom');
+
+    expect(onHandleChange).toHaveBeenCalledTimes(1);
+    expect(onHandleChange).toHaveBeenCalledWith(newPage, newBrowser);
+  });
+
   it('does not propagate a handle opened inside a loop/if child block back to the parent level', async () => {
     const childPage = { id: 'child-page' } as unknown as Page;
     const childBrowser = { id: 'child-browser' } as unknown as Browser;
@@ -218,8 +236,10 @@ describe('executeSteps — browser handle propagation', () => {
     const logger = new Logger();
     const steps: Step[] = [{ action: 'if' }, { action: 'click' }];
 
-    await executeSteps(steps, context, page, browser, logger, config);
+    const onHandleChange = vi.fn();
+    await executeSteps(steps, context, page, browser, logger, config, onHandleChange);
 
+    expect(onHandleChange).not.toHaveBeenCalled();
     expect(dispatch).toHaveBeenNthCalledWith(
       3,
       expect.anything(),

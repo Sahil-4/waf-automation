@@ -31,6 +31,11 @@ function interpolateStep(step: Step, context: RuntimeContext): Step {
   return interpolated;
 }
 
+/**
+ * Runs `steps` in order and returns the final page/browser handle. Throws on the first step
+ * that fails without `onError: ignore`. `onHandleChange` reports each new handle as it is
+ * opened, so the caller still has it after a throw. Nested blocks do not report theirs.
+ */
 export async function executeSteps(
   steps: Step[],
   context: RuntimeContext,
@@ -38,6 +43,7 @@ export async function executeSteps(
   browser: Browser,
   logger: Logger,
   config: WafConfig,
+  onHandleChange?: (page: Page, browser: Browser) => void,
 ): Promise<{ page: Page; browser: Browser }> {
   let currentPage = page;
   let currentBrowser = browser;
@@ -66,6 +72,7 @@ export async function executeSteps(
       if (result.browserHandle) {
         currentBrowser = result.browserHandle.browser;
         currentPage = result.browserHandle.page;
+        onHandleChange?.(currentPage, currentBrowser);
       }
 
       const durationMs = Date.now() - startMs;

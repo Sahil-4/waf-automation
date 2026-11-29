@@ -79,5 +79,10 @@ function validateConfig(raw: unknown, filePath: string): WafConfig {
     throw new Error(`Config "${filePath}" is missing required field: steps (non-empty array)`);
   }
 
+  // A non-array would otherwise run nothing, silently skipping the cleanup.
+  if (obj['finally'] !== undefined && !Array.isArray(obj['finally'])) {
+    throw new Error(`Config "${filePath}": finally must be an array of steps`);
+  }
+
   return obj as unknown as WafConfig;
 }

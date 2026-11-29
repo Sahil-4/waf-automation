@@ -1,18 +1,27 @@
 import type { ActionType, Step } from './index';
 
 export interface StepLogEntry {
+  /** Index within the step list that was running: `steps`, `finally` or a nested block. */
   stepIndex: number;
   label: string;
   action: ActionType;
   status: 'success' | 'failed' | 'skipped' | 'ignored' | 'soft-failed';
   durationMs: number;
   error?: string;
+  phase: 'main' | 'finally';
 }
 
 export class Logger {
   private logs: StepLogEntry[] = [];
   private stepTimers: Map<number, number> = new Map();
   private secrets: Set<string> = new Set();
+  // Held here rather than passed to executeSteps, so nested blocks are tagged too.
+  private phase: StepLogEntry['phase'] = 'main';
+
+  /** Tags every later log entry with `phase`. */
+  setPhase(phase: StepLogEntry['phase']): void {
+    this.phase = phase;
+  }
 
   /** Masks `value` in all later output. Empty strings are ignored. */
   registerSecret(value: string): void {
@@ -88,6 +97,7 @@ export class Logger {
       status,
       durationMs,
       error,
+      phase: this.phase,
     };
     this.logs.push(entry);
 

@@ -88,9 +88,10 @@ function checkSteps(steps: unknown, path: string, found: Findings): void {
  */
 export function validateTokens(config: WafConfig, env: NodeJS.ProcessEnv = process.env): void {
   const found: Findings = { misplaced: [], envNames: new Set() };
-  const { steps, ...rest } = config;
+  const { steps, finally: cleanup, ...rest } = config;
   rejectTokens(rest, '', found);
   checkSteps(steps, 'steps', found);
+  checkSteps(cleanup, 'finally', found);
 
   const missing = [...found.envNames].filter((name) => !Object.hasOwn(env, name));
   const problems: string[] = [];

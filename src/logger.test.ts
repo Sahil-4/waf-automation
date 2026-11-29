@@ -45,6 +45,7 @@ describe('Logger', () => {
         status: 'success',
         durationMs: 42,
         error: undefined,
+        phase: 'main',
       },
     ]);
     expect(console.log).toHaveBeenCalledWith('[waf] ✓ Step A (click) 42ms');
@@ -140,7 +141,14 @@ describe('Logger', () => {
     const logger = new Logger();
     logger.stepEnd(0, makeStep(), 'success', 1);
     const logs = logger.getLogs();
-    logs.push({ stepIndex: 99, label: 'x', action: 'log', status: 'success', durationMs: 0 });
+    logs.push({
+      stepIndex: 99,
+      label: 'x',
+      action: 'log',
+      status: 'success',
+      durationMs: 0,
+      phase: 'main',
+    });
     expect(logger.getLogs()).toHaveLength(1);
   });
 
@@ -149,5 +157,13 @@ describe('Logger', () => {
     logger.stepEnd(0, makeStep({ label: 'first' }), 'success', 1);
     logger.stepEnd(1, makeStep({ label: 'second' }), 'success', 1);
     expect(logger.getLogs().map((l) => l.label)).toEqual(['first', 'second']);
+  });
+
+  it('setPhase() tags later entries and leaves earlier ones alone', () => {
+    const logger = new Logger();
+    logger.stepEnd(0, makeStep(), 'success', 1);
+    logger.setPhase('finally');
+    logger.stepEnd(0, makeStep(), 'success', 1);
+    expect(logger.getLogs().map((l) => l.phase)).toEqual(['main', 'finally']);
   });
 });

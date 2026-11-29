@@ -88,12 +88,21 @@ export interface WafConfig {
   };
   variables?: Record<string, string>;
   steps: Step[];
+  /** Cleanup steps that run after `steps`, whether or not they succeeded. */
+  finally?: Step[];
 }
 
 export interface RunResult {
   status: 'success' | 'failed';
+  /** The step in `config.steps` that failed. Never a `finally` step. */
   failedStep: Step | null;
+  /** Soft failures from `steps` only. */
   softFailures: StepLogEntry[];
+  /**
+   * Every failed or soft-failed entry from `finally`, for visibility. It can include
+   * failures swallowed by `onError: ignore`, so it can be non-empty on a successful run.
+   */
+  finallyFailures: StepLogEntry[];
   context: Record<string, unknown>;
   log: StepLogEntry[];
   durationMs: number;
@@ -118,6 +127,7 @@ export async function run(options: {
       status: 'failed',
       failedStep: null,
       softFailures: [],
+      finallyFailures: [],
       context: {},
       log: logger.getLogs(),
       durationMs: Date.now() - startMs,
@@ -139,42 +149,70 @@ export async function run(options: {
       const s = config.steps[i];
       logger.info(`  [${i}] ${s.label ?? s.action} (${s.action})`);
     }
+    if (config.finally?.length) {
+      logger.info(`[dry-run] finally (${config.finally.length}):`);
+      for (let i = 0; i < config.finally.length; i++) {
+        const s = config.finally[i];
+        logger.info(`  [${i}] ${s.label ?? s.action} (${s.action})`);
+      }
+    }
     return {
       status: 'success',
       failedStep: null,
       softFailures: [],
+      finallyFailures: [],
       context: maskedContext(),
       log: logger.getLogs(),
       durationMs: Date.now() - startMs,
     };
   }
 
-  const nullPage = null as unknown as import('playwright').Page;
-  const nullBrowser = null as unknown as import('playwright').Browser;
+  let page = null as unknown as import('playwright').Page;
+  let browser = null as unknown as import('playwright').Browser;
 
-  let failedStep: Step | null = null;
-
+  let mainThrew = false;
   try {
-    await executeSteps(config.steps, context, nullPage, nullBrowser, logger, config);
+    await executeSteps(
+      config.steps,
+      context,
+      page,
+      browser,
+      logger,
+      config,
+      // Captured as it changes: a throw would otherwise lose the handle `finally` needs.
+      (newPage, newBrowser) => {
+        page = newPage;
+        browser = newBrowser;
+      },
+    );
   } catch {
-    const logs = logger.getLogs();
-    const lastFailed = [...logs].reverse().find((l) => l.status === 'failed');
-    if (lastFailed !== undefined) {
-      failedStep = config.steps[lastFailed.stepIndex] ?? null;
+    mainThrew = true;
+  }
+
+  let finallyThrew = false;
+  if (config.finally?.length) {
+    logger.setPhase('finally');
+    try {
+      await executeSteps(config.finally, context, page, browser, logger, config);
+    } catch (err) {
+      finallyThrew = true;
+      // A stray `break` throws without logging a step, so report every throw here.
+      logger.error(`finally failed: ${err instanceof Error ? err.message : String(err)}`);
     }
-    return {
-      status: 'failed',
-      failedStep,
-      softFailures: logs.filter((l) => l.status === 'soft-failed'),
-      context: maskedContext(),
-      log: logs,
-      durationMs: Date.now() - startMs,
-    };
   }
 
   const logs = logger.getLogs();
-  const softFailures = logs.filter((l) => l.status === 'soft-failed');
-  if (softFailures.length > 0) {
+  const mainLogs = logs.filter((l) => l.phase === 'main');
+  const finallyLogs = logs.filter((l) => l.phase === 'finally');
+  const softFailures = mainLogs.filter((l) => l.status === 'soft-failed');
+
+  let failedStep: Step | null = null;
+  if (mainThrew) {
+    const lastFailed = [...mainLogs].reverse().find((l) => l.status === 'failed');
+    if (lastFailed !== undefined) {
+      failedStep = config.steps[lastFailed.stepIndex] ?? null;
+    }
+  } else if (softFailures.length > 0) {
     // stepIndex is only correct for a top-level soft failure. One logged inside a nested
     // loop/if/if-else block indexes into the wrong array and can resolve to an unrelated
     // top-level step, not just null, because soft failures (unlike thrown errors) never
@@ -182,10 +220,18 @@ export async function run(options: {
     failedStep = config.steps[softFailures[0].stepIndex] ?? null;
   }
 
+  // Same rule for both phases: a failure swallowed by `onError: ignore` does not count.
+  const failed =
+    mainThrew ||
+    finallyThrew ||
+    softFailures.length > 0 ||
+    finallyLogs.some((l) => l.status === 'soft-failed');
+
   return {
-    status: softFailures.length > 0 ? 'failed' : 'success',
+    status: failed ? 'failed' : 'success',
     failedStep,
     softFailures,
+    finallyFailures: finallyLogs.filter((l) => l.status === 'failed' || l.status === 'soft-failed'),
     context: maskedContext(),
     log: logs,
     durationMs: Date.now() - startMs,

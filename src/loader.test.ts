@@ -163,4 +163,17 @@ describe('loadConfig', () => {
     );
     await expect(loadConfig(filePath)).rejects.toThrow(/missing required field: steps/);
   });
+
+  it('accepts an empty or populated finally list', async () => {
+    for (const [i, cleanup] of ['[]', '\n  - action: log'].entries()) {
+      const filePath = await writeFixture(`finally-${i}.yaml`, `${validYaml}finally: ${cleanup}\n`);
+      const config = await loadConfig(filePath);
+      expect(config.finally).toHaveLength(i);
+    }
+  });
+
+  it.each(['{ action: log }', 'cleanup', ''])('rejects finally: "%s"', async (cleanup) => {
+    const filePath = await writeFixture('bad-finally.yaml', `${validYaml}finally: ${cleanup}\n`);
+    await expect(loadConfig(filePath)).rejects.toThrow(/finally must be an array of steps/);
+  });
 });

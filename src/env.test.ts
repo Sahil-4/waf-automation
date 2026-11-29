@@ -45,6 +45,14 @@ describe('validateTokens — environment variables', () => {
     );
   });
 
+  it('checks finally steps the same way as steps', () => {
+    const cleanup = [{ action: 'click', selector: '{{ctx.id}}', argument: '{{env.CLEANUP}}' }];
+    expect(() => validateTokens(config([], { finally: cleanup }), { CLEANUP: 'x' })).not.toThrow();
+    expect(() => validateTokens(config([], { finally: cleanup }), {})).toThrow(
+      'Missing environment variable(s): CLEANUP',
+    );
+  });
+
   it('does not treat an inherited object property as a set variable', () => {
     expect(() =>
       validateTokens(config([{ action: 'log', argument: '{{env.toString}}' }]), {}),
@@ -58,6 +66,7 @@ describe('validateTokens — misplaced tokens', () => {
     ['browser.storageState', { browser: { headless: true, storageState: '{{ctx.p}}' } }],
     ['name', { name: 'run {{env.PW}}' }],
     ['description', { description: '{{ctx.x}}' }],
+    ['finally[0].label', { finally: [{ label: '{{ctx.x}}' }] }],
   ])('rejects a token in %s', (path, extra) => {
     expect(() => validateTokens(config([], extra), { PW: 'x' })).toThrow(
       `Interpolation token not allowed in: ${path}`,

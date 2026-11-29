@@ -12,6 +12,7 @@ vi.mock('./executor', () => ({
 
 import { loadConfig } from './loader';
 import { executeSteps } from './executor';
+import { BreakSignal } from './actions/control';
 
 function makeConfig(overrides: Partial<WafConfig> = {}): WafConfig {
   return {
@@ -67,6 +68,7 @@ describe('run — headed override', () => {
       null,
       expect.anything(),
       expect.objectContaining({ browser: expect.objectContaining({ headless: false }) }),
+      expect.any(Function),
     );
   });
 
@@ -79,6 +81,7 @@ describe('run — headed override', () => {
       null,
       expect.anything(),
       expect.objectContaining({ browser: expect.objectContaining({ headless: true }) }),
+      expect.any(Function),
     );
   });
 });
@@ -229,5 +232,125 @@ describe('run — loadConfig failure', () => {
   it('does not reject the returned promise', async () => {
     vi.mocked(loadConfig).mockRejectedValue(new Error('config not found'));
     await expect(run({ config: './missing.yaml' })).resolves.toBeDefined();
+  });
+});
+
+describe('run — finally', () => {
+  const mainStep = { action: 'click' as const, label: 'main step' };
+  const cleanupStep = { action: 'click' as const, label: 'cleanup step' };
+  const softStep = { action: 'assert-equals' as const, soft: true };
+  const config = makeConfig({ steps: [mainStep], finally: [cleanupStep] });
+
+  type Phase = (logger: Logger) => void;
+
+  /** Fakes the main call then the finally call; a phase fails by throwing. */
+  function fakePhases(main: Phase, cleanup: Phase): void {
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger: Logger) => {
+      (steps === config.finally ? cleanup : main)(logger);
+      return Promise.resolve({ page, browser });
+    });
+  }
+  const passes: Phase = (logger) => logger.stepEnd(0, mainStep, 'success', 1);
+  const hardFails: Phase = (logger) => {
+    logger.stepEnd(0, mainStep, 'failed', 1, 'boom');
+    throw new Error('boom');
+  };
+
+  it.each([undefined, []])('does not make a second call when finally is %j', async (cleanup) => {
+    const result = await run({ config: makeConfig({ finally: cleanup }) });
+    expect(result).toMatchObject({ status: 'success', finallyFailures: [] });
+    expect(executeSteps).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts finally with the last handle reported before the main run threw', async () => {
+    const newPage = { id: 'page' };
+    const newBrowser = { id: 'browser' };
+    vi.mocked(executeSteps).mockImplementationOnce(
+      (steps, context, page, browser, logger, cfg, onHandleChange) => {
+        onHandleChange?.(newPage as never, newBrowser as never);
+        return Promise.reject(new Error('boom'));
+      },
+    );
+
+    await run({ config });
+
+    expect(executeSteps).toHaveBeenNthCalledWith(
+      2,
+      config.finally,
+      expect.anything(),
+      newPage,
+      newBrowser,
+      expect.anything(),
+      config,
+    );
+  });
+
+  it('runs finally after a hard failure without touching failedStep', async () => {
+    fakePhases(hardFails, (logger) => logger.stepEnd(0, cleanupStep, 'failed', 1, 'also boom'));
+
+    const result = await run({ config });
+
+    expect(result.status).toBe('failed');
+    expect(result.failedStep).toEqual(mainStep);
+    expect(result.log.map((l) => l.phase)).toEqual(['main', 'finally']);
+    expect(result.finallyFailures).toEqual([result.log[1]]);
+  });
+
+  it('fails a clean run when finally throws, leaving failedStep null', async () => {
+    fakePhases(passes, (logger) => {
+      logger.stepEnd(0, cleanupStep, 'failed', 1, 'stuck');
+      throw new Error('stuck');
+    });
+
+    const result = await run({ config });
+
+    expect(result).toMatchObject({ status: 'failed', failedStep: null, softFailures: [] });
+    expect(result.finallyFailures).toHaveLength(1);
+    expect(console.error).toHaveBeenCalledWith('[waf] ERROR finally failed: stuck');
+  });
+
+  it('keeps a soft failure in finally out of softFailures and failedStep', async () => {
+    fakePhases(passes, (logger) => logger.stepEnd(0, softStep, 'soft-failed', 1, 'nope'));
+
+    const result = await run({ config });
+
+    expect(result).toMatchObject({ status: 'failed', failedStep: null, softFailures: [] });
+    expect(result.finallyFailures).toEqual([expect.objectContaining({ status: 'soft-failed' })]);
+  });
+
+  it('stays successful when a nested failure was swallowed, but still lists it', async () => {
+    fakePhases(passes, (logger) => {
+      logger.stepEnd(0, cleanupStep, 'failed', 1, 'gone');
+      logger.stepEnd(0, cleanupStep, 'ignored', 1, 'gone');
+    });
+
+    const result = await run({ config });
+
+    expect(result.status).toBe('success');
+    expect(result.finallyFailures).toEqual([expect.objectContaining({ status: 'failed' })]);
+  });
+
+  it('fails the run on a throw that logged no step, with an empty finallyFailures', async () => {
+    fakePhases(passes, () => {
+      throw new BreakSignal();
+    });
+
+    const result = await run({ config });
+
+    expect(result).toMatchObject({ status: 'failed', failedStep: null, finallyFailures: [] });
+    expect(console.error).toHaveBeenCalledWith('[waf] ERROR finally failed: BreakSignal');
+  });
+
+  it('lists finally steps under their own header in a dry run', async () => {
+    await run({ config, dryRun: true });
+
+    const lines = vi.mocked(console.log).mock.calls.map((call) => String(call[0]));
+    expect(lines.slice(-4)).toEqual([
+      '[waf] INFO  [dry-run] Steps (1):',
+      '[waf] INFO    [0] main step (click)',
+      '[waf] INFO  [dry-run] finally (1):',
+      '[waf] INFO    [0] cleanup step (click)',
+    ]);
+    expect(executeSteps).not.toHaveBeenCalled();
   });
 });
