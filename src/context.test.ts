@@ -216,3 +216,19 @@ describe('RuntimeContext — network events', () => {
     ]);
   });
 });
+
+describe('RuntimeContext — console errors', () => {
+  it('buffers in order and empties on drain', () => {
+    const ctx = new RuntimeContext(
+      { name: 't', browser: { headless: true }, steps: [] },
+      new Logger(),
+    );
+    ctx.recordConsoleError('a');
+    ctx.recordConsoleError('b');
+
+    expect(ctx.drainConsoleErrors()).toEqual(['a', 'b']);
+    expect(ctx.drainConsoleErrors()).toEqual([]);
+    ctx.recordConsoleError('c');
+    expect(ctx.drainConsoleErrors()).toEqual(['c']);
+  });
+});

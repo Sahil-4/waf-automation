@@ -8,6 +8,8 @@ export interface StepLogEntry {
   status: 'success' | 'failed' | 'skipped' | 'ignored' | 'soft-failed';
   durationMs: number;
   error?: string;
+  /** Page `console.error` messages and uncaught page errors picked up for this step. */
+  consoleErrors?: string[];
   phase: 'main' | 'finally';
 }
 
@@ -91,9 +93,11 @@ export class Logger {
     status: StepLogEntry['status'],
     durationMs: number,
     rawError?: string,
+    rawConsoleErrors: string[] = [],
   ): void {
     const error = rawError === undefined ? undefined : this.redact(rawError);
     const label = step.label ?? step.action;
+    const consoleErrors = rawConsoleErrors.map((message) => this.redact(message));
     const entry: StepLogEntry = {
       stepIndex: index,
       label,
@@ -102,6 +106,7 @@ export class Logger {
       durationMs,
       error,
       phase: this.phase,
+      ...(consoleErrors.length > 0 && { consoleErrors }),
     };
     this.logs.push(entry);
 
@@ -115,6 +120,32 @@ export class Logger {
       console.warn(`[waf] ~ ${label} (${step.action}) soft-failed — ${error ?? 'unknown'}`);
     } else if (status === 'skipped') {
       console.log(`[waf] - ${label} (${step.action}) skipped`);
+    }
+    this.warnConsoleErrors(label, consoleErrors);
+  }
+
+  /**
+   * Adds console errors that arrived after the last step check to the last entry, from
+   * `fromIndex` on, whose step ran. They are still printed if there is no such entry.
+   */
+  appendConsoleErrors(rawErrors: string[], fromIndex = 0): void {
+    if (rawErrors.length === 0) {
+      return;
+    }
+    const errors = rawErrors.map((message) => this.redact(message));
+    const entry = this.logs
+      .slice(fromIndex)
+      .reverse()
+      .find((l) => l.status !== 'skipped');
+    if (entry !== undefined) {
+      entry.consoleErrors = [...(entry.consoleErrors ?? []), ...errors];
+    }
+    this.warnConsoleErrors(entry?.label ?? 'unknown', errors);
+  }
+
+  private warnConsoleErrors(label: string, errors: string[]): void {
+    for (const error of errors) {
+      this.warn(`console error during "${label}": ${error}`);
     }
   }
 

@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { chromium, firefox, webkit, type Browser, type Page } from 'playwright';
 import type { Step, WafConfig } from '../index';
-import type { RuntimeContext } from '../context';
+import { FAILED_LOAD_PREFIX, type RuntimeContext } from '../context';
 import type { Logger } from '../logger';
 import { waitForPendingRequests, watchNetwork } from '../network';
 
@@ -60,6 +60,19 @@ export async function browserOpen(
   const page = await browserContext.newPage();
   // before the first navigation, so its responses are watched too
   watchNetwork(page, config.network, context);
+  // recorded whatever the config says; `failOnConsoleError` is applied by the executor
+  page.on('console', (message) => {
+    if (message.type() !== 'error') {
+      return;
+    }
+    const text = message.text();
+    const { url } = message.location();
+    // Chromium's text for a failed load does not say which request it was
+    context.recordConsoleError(
+      text.startsWith(FAILED_LOAD_PREFIX) && url ? `${text} (${url})` : text,
+    );
+  });
+  page.on('pageerror', (error) => context.recordConsoleError(`page error: ${error.message}`));
 
   if (step.argument) {
     logger.info(`Navigating to ${step.argument}`);

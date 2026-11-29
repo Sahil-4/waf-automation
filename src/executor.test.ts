@@ -473,3 +473,147 @@ describe('executeSteps — network events', () => {
     expect(onHandleChange).toHaveBeenCalledWith(handle.page, browser);
   });
 });
+
+describe('executeSteps — console errors', () => {
+  const steps: Step[] = [{ action: 'click' }, { action: 'reload' }];
+  const strict: WafConfig = {
+    ...config,
+    browser: { headless: true, failOnConsoleError: true },
+  };
+
+  function recordDuringFirstStep(
+    messages: string[],
+    outcome: () => Promise<object> = () => Promise.resolve({}),
+  ): void {
+    vi.mocked(dispatch).mockImplementationOnce((_step, ctx) => {
+      messages.forEach((message) => ctx.recordConsoleError(message));
+      return outcome();
+    });
+  }
+
+  async function execute(cfg: WafConfig, list = steps) {
+    const context = makeContext();
+    const logger = new Logger();
+    const outcome = await executeSteps(list, context, page, browser, logger, cfg).then(
+      () => undefined,
+      (err: Error) => err,
+    );
+    return { context, outcome, logs: logger.getLogs() };
+  }
+
+  it('records without failing by default', async () => {
+    recordDuringFirstStep(['boom']);
+
+    const { outcome, logs } = await execute(config);
+
+    expect(outcome).toBeUndefined();
+    expect(logs.map((l) => [l.status, l.consoleErrors])).toEqual([
+      ['success', ['boom']],
+      ['success', undefined],
+    ]);
+  });
+
+  it('fails the step with failOnConsoleError', async () => {
+    recordDuringFirstStep(['boom', 'page error: bang']);
+
+    const { outcome, logs } = await execute(strict);
+
+    expect(outcome?.message).toBe('console error(s): boom; page error: bang');
+    expect(logs).toEqual([
+      expect.objectContaining({ status: 'failed', consoleErrors: ['boom', 'page error: bang'] }),
+    ]);
+  });
+
+  it('lets onError: ignore swallow it', async () => {
+    recordDuringFirstStep(['boom']);
+
+    const { outcome, logs } = await execute(strict, [
+      { action: 'click', onError: 'ignore' },
+      steps[1],
+    ]);
+
+    expect(outcome).toBeUndefined();
+    expect(logs[0]).toMatchObject({ status: 'ignored', consoleErrors: ['boom'] });
+  });
+
+  it('records an HTTP error status without failing for it', async () => {
+    recordDuringFirstStep([
+      'Failed to load resource: the server responded with a status of 422 () (http://a/x)',
+    ]);
+
+    const { outcome, logs } = await execute(strict);
+
+    expect(outcome).toBeUndefined();
+    expect(logs[0].consoleErrors).toHaveLength(1);
+  });
+
+  it('fails for a connection failure', async () => {
+    const refused = 'Failed to load resource: net::ERR_CONNECTION_REFUSED (http://a/x)';
+    recordDuringFirstStep([refused]);
+
+    const { outcome } = await execute(strict);
+
+    expect(outcome?.message).toBe(`console error(s): ${refused}`);
+  });
+
+  it('keeps the soft-failed status by default, and fails hard with the flag', async () => {
+    const soft = (): Promise<object> => Promise.resolve({ softFailure: 'soft' });
+    recordDuringFirstStep(['boom'], soft);
+    expect((await execute(config)).logs[0]).toMatchObject({
+      status: 'soft-failed',
+      consoleErrors: ['boom'],
+    });
+
+    recordDuringFirstStep(['boom'], soft);
+    expect((await execute(strict)).logs[0]).toMatchObject({ status: 'failed' });
+  });
+
+  it('reports the network failure first, keeping the console errors', async () => {
+    vi.mocked(dispatch).mockImplementationOnce((_step, ctx) => {
+      ctx.recordConsoleError('boom');
+      ctx.recordNetworkEvent({ url: 'http://a/x', method: 'GET', status: 500, severity: 'fail' });
+      return Promise.resolve({});
+    });
+
+    const { outcome, logs } = await execute(strict);
+
+    expect(outcome?.message).toContain('network:');
+    expect(logs[0].consoleErrors).toEqual(['boom']);
+  });
+
+  it('keeps the step own error, still attaching the console errors', async () => {
+    recordDuringFirstStep(['boom'], () => Promise.reject(new Error('own failure')));
+
+    const { outcome, logs } = await execute(strict);
+
+    expect(outcome?.message).toBe('own failure');
+    expect(logs).toEqual([expect.objectContaining({ consoleErrors: ['boom'] })]);
+  });
+
+  it('leaves them buffered when a break passes through', async () => {
+    recordDuringFirstStep(['boom'], () => Promise.reject(new BreakSignal()));
+
+    const { context, outcome } = await execute(strict);
+
+    expect(outcome).toBeInstanceOf(BreakSignal);
+    expect(context.drainConsoleErrors()).toEqual(['boom']);
+  });
+
+  it('carries them past a skipped step to the next one that runs', async () => {
+    const waitForSelector = vi.fn().mockRejectedValue(new errors.TimeoutError('timed out'));
+    const context = makeContext();
+    context.recordConsoleError('boom');
+    const logger = new Logger();
+
+    await executeSteps(
+      [{ action: 'click', ifExists: '#x' }, { action: 'reload' }],
+      context,
+      { waitForSelector } as unknown as Page,
+      browser,
+      logger,
+      config,
+    );
+
+    expect(logger.getLogs().map((l) => l.consoleErrors)).toEqual([undefined, ['boom']]);
+  });
+});

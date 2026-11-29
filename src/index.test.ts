@@ -487,3 +487,32 @@ describe('run — network', () => {
     expect(executeSteps).not.toHaveBeenCalled();
   });
 });
+
+describe('run — late console errors', () => {
+  it.each(['main', 'finally'])(
+    'appends them to the last %s entry without changing the status',
+    async (phase) => {
+      vi.mocked(executeSteps).mockImplementation(
+        (steps, context, page, browser, logger: Logger) => {
+          logger.stepEnd(0, { action: 'click' }, 'success', 1);
+          if (logger.getPhase() === phase) {
+            context.recordConsoleError('late');
+          }
+          return Promise.resolve({ page, browser });
+        },
+      );
+
+      const result = await run({
+        config: makeConfig({
+          browser: { headless: true, failOnConsoleError: true },
+          finally: [{ action: 'reload' }],
+        }),
+      });
+
+      expect(result.status).toBe('success');
+      expect(result.log.filter((l) => l.consoleErrors)).toEqual([
+        expect.objectContaining({ phase, consoleErrors: ['late'] }),
+      ]);
+    },
+  );
+});

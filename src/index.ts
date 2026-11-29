@@ -102,6 +102,11 @@ export interface WafConfig {
     viewport?: { width: number; height: number };
     userAgent?: string;
     storageState?: string;
+    /**
+     * Fail a step on a `console.error` or uncaught page error, including a connection failure.
+     * A resource answered with an HTTP error status is recorded but never fails; use `network`.
+     */
+    failOnConsoleError?: boolean;
   };
   variables?: Record<string, string>;
   /**
@@ -246,6 +251,8 @@ export async function run(options: {
   }
   // before cleanup, so a late response from the main steps cannot fail a cleanup step
   let lateNetworkFailure = await checkLateResponses(context, logger, () => logger.getLogs());
+  // recorded only: late console errors never change the status, and must not fail cleanup
+  logger.appendConsoleErrors(context.drainConsoleErrors());
 
   // Newest fragment first, so what was set up first (a login) is torn down after what used it.
   // Top-level `finally` is last, where it can close the browser.
@@ -271,6 +278,7 @@ export async function run(options: {
     if (await checkLateResponses(context, logger, () => logger.getLogs().slice(logStart))) {
       lateNetworkFailure = true;
     }
+    logger.appendConsoleErrors(context.drainConsoleErrors(), logStart);
   }
 
   const logs = logger.getLogs();

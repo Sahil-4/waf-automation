@@ -1,6 +1,6 @@
 import { errors, type Browser, type Page } from 'playwright';
 import type { Step, WafConfig } from './index';
-import type { RuntimeContext } from './context';
+import { HTTP_STATUS_LOAD_PREFIX, type RuntimeContext } from './context';
 import type { Logger } from './logger';
 import { dispatch } from './actions/index';
 import { BreakSignal } from './actions/control';
@@ -97,6 +97,7 @@ export async function executeSteps(
     logger.stepStart(i, raw);
 
     let step: Step = raw;
+    let consoleErrors: string[] = [];
     try {
       step = interpolateStep(raw, context);
 
@@ -126,16 +127,23 @@ export async function executeSteps(
       }
 
       // after the handle is saved: a throw here must not lose a browser that did open
+      consoleErrors = context.drainConsoleErrors();
       const networkFailure = reportNetworkEvents(context, logger, i, step.label ?? step.action);
       if (networkFailure !== undefined) {
         throw new Error(networkFailure);
       }
+      // HTTP statuses are left to `network`, which has thresholds and an ignore list. Connection
+      // failures stay in: with no response, `network` never sees them.
+      const failing = consoleErrors.filter((e) => !e.startsWith(HTTP_STATUS_LOAD_PREFIX));
+      if (config.browser.failOnConsoleError === true && failing.length > 0) {
+        throw new Error(`console error(s): ${failing.join('; ')}`);
+      }
 
       const durationMs = Date.now() - startMs;
       if (result.softFailure !== undefined) {
-        logger.stepEnd(i, step, 'soft-failed', durationMs, result.softFailure);
+        logger.stepEnd(i, step, 'soft-failed', durationMs, result.softFailure, consoleErrors);
       } else {
-        logger.stepEnd(i, step, 'success', durationMs);
+        logger.stepEnd(i, step, 'success', durationMs, undefined, consoleErrors);
       }
     } catch (err) {
       const durationMs = Date.now() - startMs;
@@ -146,13 +154,14 @@ export async function executeSteps(
       }
       // recorded for visibility only, since the step is already failing
       reportNetworkEvents(context, logger, i, step.label ?? step.action);
+      consoleErrors.push(...context.drainConsoleErrors());
 
       const message = err instanceof Error ? err.message : String(err);
 
       if (raw.onError === 'ignore') {
-        logger.stepEnd(i, step, 'ignored', durationMs, message);
+        logger.stepEnd(i, step, 'ignored', durationMs, message, consoleErrors);
       } else {
-        logger.stepEnd(i, step, 'failed', durationMs, message);
+        logger.stepEnd(i, step, 'failed', durationMs, message, consoleErrors);
         throw err;
       }
     }

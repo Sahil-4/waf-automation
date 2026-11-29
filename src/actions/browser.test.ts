@@ -10,7 +10,7 @@ import { Logger } from '../logger';
 import type { Step, WafConfig } from '../index';
 
 vi.mock('playwright', () => {
-  const mockPage = { goto: vi.fn().mockResolvedValue(undefined) };
+  const mockPage = { goto: vi.fn().mockResolvedValue(undefined), on: vi.fn() };
   const mockContext = { newPage: vi.fn().mockResolvedValue(mockPage) };
   const mockBrowser = {
     newContext: vi.fn().mockResolvedValue(mockContext),

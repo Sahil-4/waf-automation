@@ -11,6 +11,11 @@ export interface NetworkEvent {
   stepLabel: string;
 }
 
+/** How Chromium starts the console error it logs for a request that failed. */
+export const FAILED_LOAD_PREFIX = 'Failed to load resource:';
+/** The form for an HTTP error status, as opposed to a `net::` connection failure. */
+export const HTTP_STATUS_LOAD_PREFIX = `${FAILED_LOAD_PREFIX} the server responded with a status of`;
+
 type UntaggedNetworkEvent = Omit<NetworkEvent, 'stepIndex' | 'stepLabel'>;
 
 export class RuntimeContext {
@@ -20,6 +25,7 @@ export class RuntimeContext {
   private preResolved: WeakSet<Step> = new WeakSet();
   private untaggedNetwork: UntaggedNetworkEvent[] = [];
   private networkEvents: NetworkEvent[] = [];
+  private pendingConsoleErrors: string[] = [];
 
   constructor(config: WafConfig, logger: Logger) {
     this.logger = logger;
@@ -77,6 +83,18 @@ export class RuntimeContext {
   /** Returns a copy of the attributed events, in the order they were tagged. */
   getNetworkEvents(): NetworkEvent[] {
     return [...this.networkEvents];
+  }
+
+  /** Buffers a page console error until a step is there to attach it to. */
+  recordConsoleError(message: string): void {
+    this.pendingConsoleErrors.push(message);
+  }
+
+  /** Returns the buffered console errors and empties the buffer. */
+  drainConsoleErrors(): string[] {
+    const drained = this.pendingConsoleErrors;
+    this.pendingConsoleErrors = [];
+    return drained;
   }
 
   interpolate(str: string): string {

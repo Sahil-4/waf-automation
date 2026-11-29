@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Logger } from './logger';
 import type { Step } from './index';
 
@@ -174,5 +174,54 @@ describe('Logger phase', () => {
     expect(logger.getPhase()).toBe('main');
     logger.setPhase('finally');
     expect(logger.getPhase()).toBe('finally');
+  });
+});
+
+describe('Logger console errors', () => {
+  const step = { action: 'click' as const, label: 'save' };
+
+  // the shared spy keeps calls from earlier tests in this file
+  beforeEach(() => {
+    vi.mocked(console.warn).mockClear();
+  });
+
+  it('stores them masked on the entry and warns once for each', () => {
+    const logger = new Logger();
+    logger.registerSecret('s3cret');
+    logger.stepEnd(0, step, 'success', 1, undefined, ['pw s3cret', 'boom']);
+
+    expect(logger.getLogs()[0].consoleErrors).toEqual(['pw ***', 'boom']);
+    expect(console.warn).toHaveBeenCalledTimes(2);
+    expect(console.warn).toHaveBeenCalledWith('[waf] WARN  console error during "save": pw ***');
+  });
+
+  it('leaves the key off when there are none', () => {
+    const logger = new Logger();
+    logger.stepEnd(0, step, 'success', 1, undefined, []);
+    expect(logger.getLogs()[0]).not.toHaveProperty('consoleErrors');
+  });
+
+  it('appends late errors to the last entry that ran', () => {
+    const logger = new Logger();
+    logger.registerSecret('s3cret');
+    logger.stepEnd(0, step, 'success', 1, undefined, ['first']);
+    logger.stepEnd(1, step, 'skipped', 1);
+    logger.appendConsoleErrors(['late s3cret']);
+
+    expect(logger.getLogs().map((l) => l.consoleErrors)).toEqual([
+      ['first', 'late ***'],
+      undefined,
+    ]);
+  });
+
+  it('only prints when no entry from the start index ran', () => {
+    const logger = new Logger();
+    logger.stepEnd(0, step, 'success', 1);
+    logger.appendConsoleErrors(['late'], 1);
+    logger.appendConsoleErrors([]);
+
+    expect(logger.getLogs()[0]).not.toHaveProperty('consoleErrors');
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith('[waf] WARN  console error during "unknown": late');
   });
 });
