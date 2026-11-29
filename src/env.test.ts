@@ -19,6 +19,7 @@ describe('validateTokens — environment variables', () => {
         selector: '{{env.A}}',
         argument: '{{env.A}}-{{ctx.x}}',
         target: '{{env.EMPTY}}',
+        ifExists: '#{{env.A}}',
         condition: { type: 'context-equals', selector: '{{env.A}}', key: '{{ctx.k}}', value: 3 },
       },
     ];
@@ -58,6 +59,13 @@ describe('validateTokens — environment variables', () => {
     expect(() => validateTokens(config(steps), { PW: 'x' })).not.toThrow();
     expect(() => validateTokens(config(steps), {})).toThrow(
       /^Missing environment variable\(s\): PW$/,
+    );
+  });
+
+  it('collects a variable referenced only by ifExists', () => {
+    const steps = [{ action: 'click', ifExists: '#{{env.ROW}}' }];
+    expect(() => validateTokens(config(steps), {})).toThrow(
+      /^Missing environment variable\(s\): ROW$/,
     );
   });
 

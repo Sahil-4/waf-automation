@@ -4,7 +4,7 @@ import { RuntimeContext } from './context';
 import { Logger } from './logger';
 import { BreakSignal } from './actions/control';
 import type { Step, WafConfig } from './index';
-import type { Page, Browser } from 'playwright';
+import { errors, type Page, type Browser } from 'playwright';
 
 vi.mock('./actions/index', () => ({
   dispatch: vi.fn().mockResolvedValue({}),
@@ -281,4 +281,94 @@ describe('executeSteps — use params and pre-resolved steps', () => {
     expect(vi.mocked(dispatch).mock.calls[0][0]).toBe(step);
     expect(step.selector).toBe('{{ctx.name}}');
   });
+});
+
+describe('executeSteps — ifExists', () => {
+  const waitForSelector = vi.fn();
+  const gatedPage = { waitForSelector } as unknown as Page;
+
+  async function execute(
+    fields: Partial<Step>,
+    variables?: Record<string, string>,
+  ): Promise<Logger> {
+    const logger = new Logger();
+    const steps: Step[] = [{ action: 'click', ...fields }, { action: 'reload' }];
+    await executeSteps(steps, makeContext(variables), gatedPage, browser, logger, config);
+    return logger;
+  }
+  const absent = (): void => {
+    waitForSelector.mockRejectedValue(new errors.TimeoutError('timed out'));
+  };
+  const statuses = (logger: Logger): string[] => logger.getLogs().map((l) => l.status);
+
+  beforeEach(() => {
+    waitForSelector.mockResolvedValue({});
+  });
+
+  it('runs the step when the selector is in the DOM', async () => {
+    const logger = await execute({ ifExists: '#x' });
+
+    expect(waitForSelector).toHaveBeenCalledWith('#x', { state: 'attached', timeout: 2000 });
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(statuses(logger)).toEqual(['success', 'success']);
+  });
+
+  it('skips only that step when the wait times out', async () => {
+    absent();
+
+    const logger = await execute({ ifExists: '#x' });
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(dispatch).mock.calls[0][0].action).toBe('reload');
+    expect(logger.getLogs()[0]).toMatchObject({ status: 'skipped', error: undefined });
+    expect(statuses(logger)).toEqual(['skipped', 'success']);
+  });
+
+  it('does not wait when the key is absent', async () => {
+    await execute({});
+
+    expect(waitForSelector).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the step timeout', async () => {
+    await execute({ ifExists: '#x', timeout: 50 });
+
+    expect(waitForSelector).toHaveBeenCalledWith('#x', { state: 'attached', timeout: 50 });
+  });
+
+  it('interpolates the selector, including an empty value', async () => {
+    await execute({ ifExists: '#{{ctx.id}}' }, { id: 'row-1' });
+    await execute({ ifExists: '{{ctx.none}}' }, { none: '' });
+
+    expect(waitForSelector.mock.calls.map((call) => String(call[0]))).toEqual(['#row-1', '']);
+  });
+
+  it('fails on any error other than a timeout', async () => {
+    waitForSelector.mockRejectedValue(new Error('page has been closed'));
+
+    await expect(execute({ ifExists: '#x' })).rejects.toThrow('page has been closed');
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('lets onError: ignore apply to a failed check', async () => {
+    waitForSelector.mockRejectedValue(new Error('bad selector'));
+
+    const logger = await execute({ ifExists: '[', onError: 'ignore' });
+
+    expect(statuses(logger)).toEqual(['ignored', 'success']);
+  });
+
+  it.each(['{{ctx.missing}}', '{{env.WAF_NOT_SET}}'])(
+    'fails on an unresolved %s instead of skipping',
+    async (token) => {
+      absent();
+
+      await expect(execute({ ifExists: `[data-id="${token}"]` })).rejects.toThrow(
+        'ifExists has an unresolved token',
+      );
+      expect(waitForSelector).not.toHaveBeenCalled();
+      expect(dispatch).not.toHaveBeenCalled();
+    },
+  );
 });

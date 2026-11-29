@@ -7,7 +7,7 @@ steps:
   - action: assert-visible
     selector: '[data-record="{{ctx.param.name}}"]'
 finally:
-  # a safety net: the record is already gone when the run deleted it itself
+  # a safety net: skipped when the run already deleted the record itself
   - action: click
+    ifExists: '[data-record="{{ctx.param.name}}"] .delete'
     selector: '[data-record="{{ctx.param.name}}"] .delete'
-    onError: ignore

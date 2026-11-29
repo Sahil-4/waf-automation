@@ -4,7 +4,7 @@ const ENV_TOKEN = /\{\{env\.([^}]+)\}\}/g;
 const ANY_TOKEN = /\{\{(?:env|ctx)\./;
 
 // Must match the fields interpolateStep (executor.ts) rewrites.
-const STEP_FIELDS = new Set(['selector', 'argument', 'target']);
+const STEP_FIELDS = new Set(['selector', 'argument', 'target', 'ifExists']);
 const CONDITION_FIELDS = new Set(['selector', 'key', 'value']);
 const CHILD_STEP_FIELDS = new Set(['steps', 'elseSteps']);
 

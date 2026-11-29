@@ -80,14 +80,14 @@ describe('use — fragments shared by two modules', () => {
       config: config([useRecord('create'), useRecord('edit', { title: 'x' }), useRecord('delete')]),
     });
 
-    expect(result.status).toBe('success');
+    expect(result).toMatchObject({ status: 'success', finallyFailures: [] });
     expect(result.context['audit']).toBe(
       'login;create faq-1;edit faq-1 x;delete faq-1;' +
         'create designation-1;edit designation-1 x;delete designation-1;logout;',
     );
-    // the safety-net deletes found nothing; ignored, so not failures
-    expect(result.log.filter((l) => l.phase === 'finally' && l.status === 'ignored')).toHaveLength(
-      2,
-    );
-  }, 60000);
+    // the safety-net deletes found nothing to delete
+    const cleanup = result.log.filter((l) => l.phase === 'finally');
+    expect(cleanup.filter((l) => l.status === 'skipped')).toHaveLength(2);
+    expect(cleanup.filter((l) => l.status === 'ignored')).toHaveLength(0);
+  });
 });

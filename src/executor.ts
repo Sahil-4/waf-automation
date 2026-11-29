@@ -1,4 +1,4 @@
-import type { Browser, Page } from 'playwright';
+import { errors, type Browser, type Page } from 'playwright';
 import type { Step, WafConfig } from './index';
 import type { RuntimeContext } from './context';
 import type { Logger } from './logger';
@@ -23,6 +23,7 @@ export function interpolateStep(step: Step, context: RuntimeContext): Step {
     selector: interpolate(step.selector),
     argument: interpolate(step.argument),
     target: interpolate(step.target),
+    ifExists: interpolate(step.ifExists),
   };
 
   if (step.condition) {
@@ -51,6 +52,26 @@ export function interpolateStep(step: Step, context: RuntimeContext): Step {
   return interpolated;
 }
 
+const IF_EXISTS_TIMEOUT_MS = 2000;
+
+// Waits rather than looking once, so content still rendering is not taken as absent.
+async function isPresent(page: Page, selector: string, timeout: number): Promise<boolean> {
+  // it would match nothing and pass for "absent", silently skipping the step
+  if (/\{\{(?:ctx|env)\./.test(selector)) {
+    throw new Error(`ifExists has an unresolved token: "${selector}"`);
+  }
+  try {
+    await page.waitForSelector(selector, { state: 'attached', timeout });
+    return true;
+  } catch (err) {
+    // a bad selector or closed page is a real failure, not an absent element
+    if (err instanceof errors.TimeoutError) {
+      return false;
+    }
+    throw err;
+  }
+}
+
 /**
  * Runs `steps` in order and returns the final page/browser handle. Throws on the first step
  * that fails without `onError: ignore`. `onHandleChange` reports each new handle as it is
@@ -77,6 +98,14 @@ export async function executeSteps(
     let step: Step = raw;
     try {
       step = interpolateStep(raw, context);
+
+      if (
+        step.ifExists !== undefined &&
+        !(await isPresent(currentPage, step.ifExists, step.timeout ?? IF_EXISTS_TIMEOUT_MS))
+      ) {
+        logger.stepEnd(i, step, 'skipped', Date.now() - startMs);
+        continue;
+      }
 
       const result = await dispatch(
         step,

@@ -35,10 +35,11 @@ program
       const failed = result.log.filter((l) => l.status === 'failed').length;
       const ignored = result.log.filter((l) => l.status === 'ignored').length;
       const softFailed = result.log.filter((l) => l.status === 'soft-failed').length;
+      const skipped = result.log.filter((l) => l.status === 'skipped').length;
 
       console.log('');
       console.log(
-        `[waf] Run complete: ${total} steps | ✓ ${passed} passed | ✗ ${failed} failed | ~ ${ignored} ignored | ~ ${softFailed} soft-failed | ${totalMs}ms`,
+        `[waf] Run complete: ${total} steps | ✓ ${passed} passed | ✗ ${failed} failed | ~ ${ignored} ignored | ~ ${softFailed} soft-failed | - ${skipped} skipped | ${totalMs}ms`,
       );
 
       if (result.status === 'failed') {

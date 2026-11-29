@@ -58,6 +58,11 @@ export interface Step {
   label?: string;
   selector?: string;
   selectorType?: 'css' | 'xpath';
+  /**
+   * Skip the step unless this selector is in the DOM within `timeout` (default 2000ms).
+   * `selectorType` does not apply to it.
+   */
+  ifExists?: string;
   argument?: string;
   target?: string;
   onError?: 'fail' | 'ignore';
