@@ -252,3 +252,33 @@ describe('executeSteps — browser handle propagation', () => {
     );
   });
 });
+
+describe('executeSteps — use params and pre-resolved steps', () => {
+  it('interpolates string "with" values and passes numbers and booleans through', async () => {
+    const context = makeContext({ name: 'faq' });
+    const steps: Step[] = [{ action: 'use', with: { id: '{{ctx.name}}-1', n: 2, ok: false } }];
+
+    await executeSteps(steps, context, page, browser, new Logger(), config);
+
+    expect(vi.mocked(dispatch).mock.calls[0][0].with).toEqual({ id: 'faq-1', n: 2, ok: false });
+  });
+
+  it.each(['text', null, ['a']])('leaves a malformed "with" (%j) for the handler', async (bad) => {
+    const steps = [{ action: 'use', with: bad } as unknown as Step];
+
+    await executeSteps(steps, makeContext(), page, browser, new Logger(), config);
+
+    expect(vi.mocked(dispatch).mock.calls[0][0].with).toEqual(bad);
+  });
+
+  it('does not interpolate a step marked pre-resolved', async () => {
+    const context = makeContext({ name: 'later value' });
+    const step: Step = { action: 'click', selector: '{{ctx.name}}' };
+    context.markPreResolved(step);
+
+    await executeSteps([step], context, page, browser, new Logger(), config);
+
+    expect(vi.mocked(dispatch).mock.calls[0][0]).toBe(step);
+    expect(step.selector).toBe('{{ctx.name}}');
+  });
+});

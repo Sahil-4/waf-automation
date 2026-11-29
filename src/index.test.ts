@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { run } from './index';
-import type { WafConfig } from './index';
+import type { Step, WafConfig } from './index';
 import type { Logger } from './logger';
 
 vi.mock('./loader', () => ({
@@ -13,6 +13,8 @@ vi.mock('./executor', () => ({
 import { loadConfig } from './loader';
 import { executeSteps } from './executor';
 import { BreakSignal } from './actions/control';
+import { getConfigDir } from './fragment';
+import path from 'path';
 
 function makeConfig(overrides: Partial<WafConfig> = {}): WafConfig {
   return {
@@ -352,5 +354,72 @@ describe('run — finally', () => {
       '[waf] INFO    [0] cleanup step (click)',
     ]);
     expect(executeSteps).not.toHaveBeenCalled();
+  });
+});
+
+describe('run — fragment cleanup', () => {
+  const first: Step[] = [{ action: 'click', label: 'first queued' }];
+  const second: Step[] = [{ action: 'click', label: 'second queued' }];
+  const top: Step[] = [{ action: 'browser-close' }];
+
+  /** The main call queues two groups; every later call records its label. */
+  function fake(ran: string[], failOn?: Step[]): void {
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger: Logger) => {
+      if (logger.getPhase() === 'main') {
+        context.addFinallySteps(first);
+        context.addFinallySteps(second);
+      } else {
+        ran.push(steps[0].label ?? steps[0].action);
+        if (failOn && steps[0].label === failOn[0].label) {
+          return Promise.reject(new Error('stuck'));
+        }
+      }
+      return Promise.resolve({ page, browser });
+    });
+  }
+
+  it('runs groups newest first and the top-level finally last', async () => {
+    const ran: string[] = [];
+    fake(ran);
+
+    const result = await run({ config: makeConfig({ finally: top }) });
+
+    expect(ran).toEqual(['second queued', 'first queued', 'browser-close']);
+    expect(result.status).toBe('success');
+  });
+
+  it('runs queued groups when there is no top-level finally', async () => {
+    const ran: string[] = [];
+    fake(ran);
+
+    await run({ config: makeConfig() });
+
+    expect(ran).toEqual(['second queued', 'first queued']);
+  });
+
+  it('keeps going after a group throws, and fails the run', async () => {
+    const ran: string[] = [];
+    fake(ran, second);
+
+    const result = await run({ config: makeConfig({ finally: top }) });
+
+    expect(ran).toEqual(['second queued', 'first queued', 'browser-close']);
+    expect(result).toMatchObject({ status: 'failed', failedStep: null });
+  });
+
+  it.each([
+    ['a file path', 'dir/main.yaml', path.resolve('dir')],
+    ['a config object', makeConfig(), process.cwd()],
+  ])('registers the config directory for %s, even with headed', async (_case, input, dir) => {
+    vi.mocked(loadConfig).mockResolvedValue(makeConfig());
+    let seen = '';
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger, cfg) => {
+      seen = getConfigDir(cfg);
+      return Promise.resolve({ page, browser });
+    });
+
+    await run({ config: input, headed: true });
+
+    expect(seen).toBe(dir);
   });
 });

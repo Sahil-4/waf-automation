@@ -4,6 +4,14 @@ import yaml from 'js-yaml';
 import type { WafConfig } from './index';
 
 export async function loadConfig(filePath: string): Promise<WafConfig> {
+  const { parsed, resolved } = await readConfigFile(filePath);
+  return validateConfig(parsed, resolved);
+}
+
+/** Reads and parses a YAML/JSON file by extension, without validating its shape. */
+export async function readConfigFile(
+  filePath: string,
+): Promise<{ parsed: unknown; resolved: string }> {
   const resolved = path.resolve(filePath);
   let raw: string;
 
@@ -38,7 +46,7 @@ export async function loadConfig(filePath: string): Promise<WafConfig> {
     throw new Error(`Unsupported config format "${ext}". Use .yaml, .yml, or .json`);
   }
 
-  return validateConfig(parsed, resolved);
+  return { parsed, resolved };
 }
 
 function validateConfig(raw: unknown, filePath: string): WafConfig {

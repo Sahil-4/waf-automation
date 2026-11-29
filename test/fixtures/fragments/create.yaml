@@ -1,0 +1,13 @@
+steps:
+  - action: type
+    selector: '#record-name'
+    argument: '{{ctx.param.name}}'
+  - action: click
+    selector: '#create'
+  - action: assert-visible
+    selector: '[data-record="{{ctx.param.name}}"]'
+finally:
+  # a safety net: the record is already gone when the run deleted it itself
+  - action: click
+    selector: '[data-record="{{ctx.param.name}}"] .delete'
+    onError: ignore

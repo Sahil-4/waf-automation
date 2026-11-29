@@ -54,6 +54,20 @@ function checkCondition(condition: unknown, path: string, found: Findings): void
   }
 }
 
+function checkParams(params: unknown, path: string, found: Findings): void {
+  if (!isRecord(params)) {
+    rejectTokens(params, path, found);
+    return;
+  }
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === 'string') {
+      collectEnvNames(value, found);
+    } else {
+      rejectTokens(value, `${path}.${key}`, found);
+    }
+  }
+}
+
 // Steps are not validated by the loader, so any shape must be tolerated here.
 function checkSteps(steps: unknown, path: string, found: Findings): void {
   if (!Array.isArray(steps)) {
@@ -71,6 +85,8 @@ function checkSteps(steps: unknown, path: string, found: Findings): void {
         collectEnvNames(value, found);
       } else if (key === 'condition') {
         checkCondition(value, `${stepPath}.condition`, found);
+      } else if (key === 'with') {
+        checkParams(value, `${stepPath}.with`, found);
       } else if (CHILD_STEP_FIELDS.has(key)) {
         checkSteps(value, `${stepPath}.${key}`, found);
       } else {

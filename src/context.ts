@@ -1,9 +1,11 @@
-import type { WafConfig } from './index';
+import type { Step, WafConfig } from './index';
 import type { Logger } from './logger';
 
 export class RuntimeContext {
   private store: Map<string, unknown> = new Map();
   private logger: Logger;
+  private pendingFinally: Step[][] = [];
+  private preResolved: WeakSet<Step> = new WeakSet();
 
   constructor(config: WafConfig, logger: Logger) {
     this.logger = logger;
@@ -24,6 +26,25 @@ export class RuntimeContext {
 
   has(key: string): boolean {
     return this.store.has(key);
+  }
+
+  /** Queues one fragment call's cleanup steps to run at the end of the run. */
+  addFinallySteps(steps: Step[]): void {
+    this.pendingFinally.push([...steps]);
+  }
+
+  /** Returns a copy of the queued cleanup groups, oldest first. */
+  getFinallySteps(): Step[][] {
+    return this.pendingFinally.map((group) => [...group]);
+  }
+
+  /** Marks a step whose tokens are already resolved, so it is never interpolated again. */
+  markPreResolved(step: Step): void {
+    this.preResolved.add(step);
+  }
+
+  isPreResolved(step: Step): boolean {
+    return this.preResolved.has(step);
   }
 
   interpolate(str: string): string {

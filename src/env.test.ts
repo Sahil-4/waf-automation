@@ -53,6 +53,14 @@ describe('validateTokens — environment variables', () => {
     );
   });
 
+  it('collects variables referenced by "with" values', () => {
+    const steps = [{ action: 'use', file: 'f.yaml', with: { pw: '{{env.PW}}', n: 1 } }];
+    expect(() => validateTokens(config(steps), { PW: 'x' })).not.toThrow();
+    expect(() => validateTokens(config(steps), {})).toThrow(
+      /^Missing environment variable\(s\): PW$/,
+    );
+  });
+
   it('does not treat an inherited object property as a set variable', () => {
     expect(() =>
       validateTokens(config([{ action: 'log', argument: '{{env.toString}}' }]), {}),
@@ -77,6 +85,9 @@ describe('validateTokens — misplaced tokens', () => {
     ['steps[0].label', { label: '{{ctx.x}}' }],
     ['steps[0].waitForResponse.url', { waitForResponse: { url: '**/{{ctx.id}}' } }],
     ['steps[0].prefix', { prefix: '{{env.PW}}' }],
+    ['steps[0].file', { file: '{{env.PW}}.yaml' }],
+    ['steps[0].with', { with: '{{ctx.all}}' }],
+    ['steps[0].with.a[0]', { with: { a: ['{{ctx.x}}'] } }],
     ['steps[0].items[0].path', { items: [{ path: '/{{ctx.id}}' }] }],
     ['steps[0].as', { as: '{{ctx.name}}' }],
     ['steps[0].condition.type', { condition: { type: '{{ctx.t}}' } }],

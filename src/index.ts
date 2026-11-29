@@ -1,9 +1,11 @@
+import path from 'path';
 import type { StepLogEntry } from './logger';
 import { Logger } from './logger';
 import { RuntimeContext } from './context';
 import { loadConfig } from './loader';
 import { executeSteps } from './executor';
 import { validateTokens } from './env';
+import { setConfigDir } from './fragment';
 
 export type ActionType =
   | 'browser-open'
@@ -41,7 +43,8 @@ export type ActionType =
   | 'assert-count'
   | 'assert-equals'
   | 'save-storage-state'
-  | 'generate-value';
+  | 'generate-value'
+  | 'use';
 
 export interface Condition {
   type: 'element-exists' | 'context-equals' | 'context-greater-than' | 'context-contains';
@@ -66,6 +69,10 @@ export interface Step {
   items?: unknown[];
   /** Context key each `items` entry is bound to. Defaults to `item`; no dots. */
   as?: string;
+  /** `use` only: fragment file, relative to the config file's directory. Not interpolated. */
+  file?: string;
+  /** `use` only: values the fragment reads as `{{ctx.param.<name>}}`. */
+  with?: Record<string, string | number | boolean>;
   mode?: 'equals' | 'contains' | 'regex';
   op?: 'eq' | 'gte' | 'lte';
   soft?: boolean;
@@ -92,19 +99,23 @@ export interface WafConfig {
   };
   variables?: Record<string, string>;
   steps: Step[];
-  /** Cleanup steps that run after `steps`, whether or not they succeeded. */
+  /**
+   * Cleanup steps that run after `steps`, whether or not they succeeded. They run after any
+   * cleanup queued by fragments.
+   */
   finally?: Step[];
 }
 
 export interface RunResult {
   status: 'success' | 'failed';
-  /** The step in `config.steps` that failed. Never a `finally` step. */
+  /** The step in `config.steps` that failed. Never a cleanup step. */
   failedStep: Step | null;
   /** Soft failures from `steps` only. */
   softFailures: StepLogEntry[];
   /**
-   * Every failed or soft-failed entry from `finally`, for visibility. It can include
-   * failures swallowed by `onError: ignore`, so it can be non-empty on a successful run.
+   * Every failed or soft-failed entry from fragment and top-level cleanup, for visibility.
+   * It can include failures swallowed by `onError: ignore`, so it can be non-empty on a
+   * successful run.
    */
   finallyFailures: StepLogEntry[];
   context: Record<string, unknown>;
@@ -174,6 +185,12 @@ export async function run(options: {
   let page = null as unknown as import('playwright').Page;
   let browser = null as unknown as import('playwright').Browser;
 
+  // Set only now: the `headed` override above replaces the config object.
+  setConfigDir(
+    config,
+    typeof options.config === 'string' ? path.dirname(path.resolve(options.config)) : process.cwd(),
+  );
+
   let mainThrew = false;
   try {
     await executeSteps(
@@ -193,11 +210,21 @@ export async function run(options: {
     mainThrew = true;
   }
 
-  let finallyThrew = false;
+  // Newest fragment first, so what was set up first (a login) is torn down after what used it.
+  // Top-level `finally` is last, where it can close the browser.
+  const cleanups = context.getFinallySteps().reverse();
   if (config.finally?.length) {
+    cleanups.push(config.finally);
+  }
+
+  let finallyThrew = false;
+  if (cleanups.length > 0) {
     logger.setPhase('finally');
+  }
+  // One call per group, so a failed cleanup does not skip the others.
+  for (const cleanup of cleanups) {
     try {
-      await executeSteps(config.finally, context, page, browser, logger, config);
+      await executeSteps(cleanup, context, page, browser, logger, config);
     } catch (err) {
       finallyThrew = true;
       // A stray `break` throws without logging a step, so report every throw here.

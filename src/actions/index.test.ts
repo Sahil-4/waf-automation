@@ -64,6 +64,10 @@ vi.mock('./session', () => ({
   saveStorageState: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('./use', () => ({
+  useAction: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('./generate', () => ({
   generateValue: vi.fn(),
 }));
@@ -88,6 +92,7 @@ import {
 } from './assert';
 import { saveStorageState } from './session';
 import { generateValue } from './generate';
+import { useAction } from './use';
 
 const context = {} as RuntimeContext;
 const page = { id: 'real-page' } as unknown as Page;
@@ -171,6 +176,20 @@ describe('dispatch — browser-open (special-cased args)', () => {
 });
 
 describe('dispatch — control-flow routes (extra executeStepsFn arg)', () => {
+  it('routes "use" to useAction with config and executeStepsFn', async () => {
+    const step = makeStep('use');
+    await dispatch(step, context, page, browser, logger, config, executeStepsFn);
+    expect(useAction).toHaveBeenCalledWith(
+      step,
+      context,
+      page,
+      browser,
+      logger,
+      config,
+      executeStepsFn,
+    );
+  });
+
   it('routes "loop" to loopAction with executeStepsFn', async () => {
     const step = makeStep('loop');
     await dispatch(step, context, page, browser, logger, config, executeStepsFn);

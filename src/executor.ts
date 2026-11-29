@@ -5,7 +5,16 @@ import type { Logger } from './logger';
 import { dispatch } from './actions/index';
 import { BreakSignal } from './actions/control';
 
-function interpolateStep(step: Step, context: RuntimeContext): Step {
+/**
+ * Returns a copy of `step` with the tokens in its own fields resolved. Child `steps` are left
+ * alone. A step already marked pre-resolved is returned as-is.
+ */
+export function interpolateStep(step: Step, context: RuntimeContext): Step {
+  // a second pass would expand tokens found inside resolved values, including env ones
+  if (context.isPreResolved(step)) {
+    return step;
+  }
+
   const interpolate = (v: string | undefined): string | undefined =>
     v !== undefined ? context.interpolate(v) : undefined;
 
@@ -26,6 +35,17 @@ function interpolateStep(step: Step, context: RuntimeContext): Step {
           ? interpolate(step.condition.value)
           : step.condition.value,
     };
+  }
+
+  const params: unknown = step.with;
+  // anything that is not a map is left for useAction to reject
+  if (typeof params === 'object' && params !== null && !Array.isArray(params)) {
+    interpolated.with = Object.fromEntries(
+      Object.entries(params as NonNullable<Step['with']>).map(([key, value]) => [
+        key,
+        typeof value === 'string' ? context.interpolate(value) : value,
+      ]),
+    );
   }
 
   return interpolated;

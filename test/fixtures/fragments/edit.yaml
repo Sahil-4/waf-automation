@@ -1,0 +1,6 @@
+steps:
+  - action: type
+    selector: '[data-record="{{ctx.param.name}}"] .title'
+    argument: '{{ctx.param.title}}'
+  - action: click
+    selector: '[data-record="{{ctx.param.name}}"] .save'

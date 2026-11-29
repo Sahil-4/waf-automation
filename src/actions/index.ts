@@ -24,6 +24,7 @@ import {
 import { runWithResponseWait } from './response';
 import { saveStorageState } from './session';
 import { generateValue } from './generate';
+import { useAction } from './use';
 
 export type ExecuteStepsFn = (
   steps: Step[],
@@ -180,6 +181,10 @@ export async function dispatch(
 
     case 'generate-value':
       generateValue(step, context, page, browser, logger);
+      return {};
+
+    case 'use':
+      await useAction(step, context, page, browser, logger, config, executeStepsFn);
       return {};
 
     default: {

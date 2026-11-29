@@ -164,3 +164,29 @@ describe('RuntimeContext', () => {
     expect(ctx.interpolate('no tokens here')).toBe('no tokens here');
   });
 });
+
+describe('RuntimeContext — queued cleanup', () => {
+  const make = (): RuntimeContext =>
+    new RuntimeContext({ name: 't', browser: { headless: true }, steps: [] }, new Logger());
+
+  it('keeps one group per call, oldest first, and hands out copies', () => {
+    const ctx = make();
+    const first = [{ action: 'log' as const }];
+    ctx.addFinallySteps(first);
+    ctx.addFinallySteps([{ action: 'reload' }]);
+    first.push({ action: 'log' });
+    ctx.getFinallySteps()[0].push({ action: 'log' });
+    ctx.getFinallySteps().pop();
+
+    expect(ctx.getFinallySteps()).toEqual([[{ action: 'log' }], [{ action: 'reload' }]]);
+  });
+
+  it('marks pre-resolved steps by identity', () => {
+    const ctx = make();
+    const step = { action: 'log' as const };
+    ctx.markPreResolved(step);
+
+    expect(ctx.isPreResolved(step)).toBe(true);
+    expect(ctx.isPreResolved({ ...step })).toBe(false);
+  });
+});

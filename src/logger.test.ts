@@ -167,3 +167,12 @@ describe('Logger', () => {
     expect(logger.getLogs().map((l) => l.phase)).toEqual(['main', 'finally']);
   });
 });
+
+describe('Logger phase', () => {
+  it('getPhase() starts at main and follows setPhase()', () => {
+    const logger = new Logger();
+    expect(logger.getPhase()).toBe('main');
+    logger.setPhase('finally');
+    expect(logger.getPhase()).toBe('finally');
+  });
+});

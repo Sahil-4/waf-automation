@@ -23,6 +23,10 @@ export class Logger {
     this.phase = phase;
   }
 
+  getPhase(): StepLogEntry['phase'] {
+    return this.phase;
+  }
+
   /** Masks `value` in all later output. Empty strings are ignored. */
   registerSecret(value: string): void {
     if (value === '') {
