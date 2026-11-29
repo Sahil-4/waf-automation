@@ -27,7 +27,11 @@ export class RuntimeContext {
   }
 
   interpolate(str: string): string {
-    return str.replace(/\{\{ctx\.([^}]+)\}\}/g, (_match, key: string) => {
+    // One pass for both prefixes: a value pulled from ctx is never re-scanned for env tokens.
+    return str.replace(/\{\{(ctx|env)\.([^}]+)\}\}/g, (_match, source: string, key: string) => {
+      if (source === 'env') {
+        return this.resolveEnv(key);
+      }
       let found = this.store.has(key);
       let val = this.store.get(key);
       // An exact key wins, so names containing dots keep working; otherwise read it as a path.
@@ -52,6 +56,16 @@ export class RuntimeContext {
       this.logger.warn(`Interpolation token {{ctx.${key}}} not found in context — leaving as-is`);
       return `{{ctx.${key}}}`;
     });
+  }
+
+  private resolveEnv(name: string): string {
+    const value = Object.hasOwn(process.env, name) ? process.env[name] : undefined;
+    if (value === undefined) {
+      this.logger.warn(`Interpolation token {{env.${name}}} is not set — leaving as-is`);
+      return `{{env.${name}}}`;
+    }
+    this.logger.registerSecret(value);
+    return value;
   }
 
   all(): Record<string, unknown> {

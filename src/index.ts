@@ -3,6 +3,7 @@ import { Logger } from './logger';
 import { RuntimeContext } from './context';
 import { loadConfig } from './loader';
 import { executeSteps } from './executor';
+import { validateTokens } from './env';
 
 export type ActionType =
   | 'browser-open'
@@ -39,7 +40,8 @@ export type ActionType =
   | 'assert-value'
   | 'assert-count'
   | 'assert-equals'
-  | 'save-storage-state';
+  | 'save-storage-state'
+  | 'generate-value';
 
 export interface Condition {
   type: 'element-exists' | 'context-equals' | 'context-greater-than' | 'context-contains';
@@ -63,6 +65,9 @@ export interface Step {
   mode?: 'equals' | 'contains' | 'regex';
   op?: 'eq' | 'gte' | 'lte';
   soft?: boolean;
+  kind?: 'timestamp' | 'uuid' | 'random';
+  prefix?: string;
+  store?: string;
   waitForResponse?: {
     url: string;
     method?: string;
@@ -105,6 +110,8 @@ export async function run(options: {
   let config: WafConfig;
   try {
     config = typeof options.config === 'string' ? await loadConfig(options.config) : options.config;
+    // Before dry-run and execution, so a bad token never reaches a browser.
+    validateTokens(config);
   } catch (err) {
     logger.error(err instanceof Error ? err.message : String(err));
     return {
@@ -122,6 +129,8 @@ export async function run(options: {
   }
 
   const context = new RuntimeContext(config, logger);
+  const maskedContext = (): Record<string, unknown> =>
+    logger.redactValue(context.all()) as Record<string, unknown>;
 
   if (options.dryRun) {
     logger.info(`[dry-run] Config: ${config.name}`);
@@ -134,7 +143,7 @@ export async function run(options: {
       status: 'success',
       failedStep: null,
       softFailures: [],
-      context: context.all(),
+      context: maskedContext(),
       log: logger.getLogs(),
       durationMs: Date.now() - startMs,
     };
@@ -157,7 +166,7 @@ export async function run(options: {
       status: 'failed',
       failedStep,
       softFailures: logs.filter((l) => l.status === 'soft-failed'),
-      context: context.all(),
+      context: maskedContext(),
       log: logs,
       durationMs: Date.now() - startMs,
     };
@@ -177,7 +186,7 @@ export async function run(options: {
     status: softFailures.length > 0 ? 'failed' : 'success',
     failedStep,
     softFailures,
-    context: context.all(),
+    context: maskedContext(),
     log: logs,
     durationMs: Date.now() - startMs,
   };

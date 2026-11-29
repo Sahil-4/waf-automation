@@ -129,6 +129,36 @@ describe('RuntimeContext', () => {
     expect(ctx.interpolate('{{ctx.page.title}}')).toBe('flat');
   });
 
+  it('resolves {{env.NAME}} and registers the value as a secret', () => {
+    vi.stubEnv('WAF_TEST_VALUE', 's3cret');
+    const logger = new Logger();
+    const register = vi.spyOn(logger, 'registerSecret');
+    const ctx = new RuntimeContext(makeConfig(), logger);
+
+    expect(ctx.interpolate('pw={{env.WAF_TEST_VALUE}}')).toBe('pw=s3cret');
+    expect(register).toHaveBeenCalledWith('s3cret');
+    vi.unstubAllEnvs();
+  });
+
+  it('leaves an unset env token as-is and warns, with no dot-path traversal', () => {
+    const logger = new Logger();
+    const warnSpy = vi.spyOn(logger, 'warn');
+    const ctx = new RuntimeContext(makeConfig(), logger);
+
+    expect(ctx.interpolate('{{env.PATH.length}}')).toBe('{{env.PATH.length}}');
+    expect(ctx.interpolate('{{env.constructor}}')).toBe('{{env.constructor}}');
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not expand an env token that arrives through a ctx value', () => {
+    vi.stubEnv('WAF_TEST_VALUE', 's3cret');
+    const ctx = new RuntimeContext(makeConfig(), new Logger());
+    ctx.set('scraped', '{{env.WAF_TEST_VALUE}}');
+
+    expect(ctx.interpolate('{{ctx.scraped}}')).toBe('{{env.WAF_TEST_VALUE}}');
+    vi.unstubAllEnvs();
+  });
+
   it('passes through a string with no tokens unchanged', () => {
     const ctx = new RuntimeContext(makeConfig(), new Logger());
     expect(ctx.interpolate('no tokens here')).toBe('no tokens here');

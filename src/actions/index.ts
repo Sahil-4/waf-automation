@@ -23,6 +23,7 @@ import {
 } from './assert';
 import { runWithResponseWait } from './response';
 import { saveStorageState } from './session';
+import { generateValue } from './generate';
 
 export type ExecuteStepsFn = (
   steps: Step[],
@@ -175,6 +176,10 @@ export async function dispatch(
 
     case 'save-storage-state':
       await saveStorageState(step, context, page, browser, logger);
+      return {};
+
+    case 'generate-value':
+      generateValue(step, context, page, browser, logger);
       return {};
 
     default: {

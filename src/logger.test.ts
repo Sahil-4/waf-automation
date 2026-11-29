@@ -76,6 +76,66 @@ describe('Logger', () => {
     expect(console.log).toHaveBeenCalledWith('[waf] - Step D (log) skipped');
   });
 
+  it('masks a registered secret in info, warn, error and stored step errors', () => {
+    const logger = new Logger();
+    logger.registerSecret('s3cret');
+    logger.info('a s3cret b s3cret');
+    logger.warn('s3cret');
+    logger.error('s3cret');
+    logger.stepEnd(0, makeStep({ label: 'Step F' }), 'failed', 1, 'got "s3cret"');
+
+    expect(console.log).toHaveBeenCalledWith('[waf] INFO  a *** b ***');
+    expect(console.warn).toHaveBeenCalledWith('[waf] WARN  ***');
+    expect(console.error).toHaveBeenCalledWith('[waf] ERROR ***');
+    expect(console.error).toHaveBeenCalledWith('[waf] ✗ Step F (log) — Error: got "***"');
+    expect(logger.getLogs()[0].error).toBe('got "***"');
+  });
+
+  it('masks the percent-encoded and JSON-escaped forms, treating the value literally', () => {
+    const logger = new Logger();
+    const secret = 'a.b "c"+(d)';
+    logger.registerSecret(secret);
+
+    expect(logger.redactValue(secret)).toBe('***');
+    expect(logger.redactValue(`?q=${encodeURIComponent(secret)}`)).toBe('?q=***');
+    expect(logger.redactValue(JSON.stringify({ pw: secret }))).toBe('{"pw":"***"}');
+    expect(logger.redactValue('aXb')).toBe('aXb');
+  });
+
+  it('masks the form a browser URL gives a value with a space and an unencoded @', () => {
+    const logger = new Logger();
+    logger.registerSecret('p@ss word');
+    const url = new URL('http://a.test/?pw=p@ss word').href;
+
+    expect(url).toBe('http://a.test/?pw=p@ss%20word');
+    expect(logger.redactValue(url)).toBe('http://a.test/?pw=***');
+  });
+
+  it('ignores an empty secret', () => {
+    const logger = new Logger();
+    logger.registerSecret('');
+    expect(logger.redactValue('unchanged')).toBe('unchanged');
+  });
+
+  it('masks the longer of two overlapping secrets first', () => {
+    const logger = new Logger();
+    logger.registerSecret('pass');
+    logger.registerSecret('password123');
+    expect(logger.redactValue('password123 pass')).toBe('*** ***');
+  });
+
+  it('redactValue() walks arrays and objects and leaves other types alone', () => {
+    const logger = new Logger();
+    logger.registerSecret('42');
+    const input = { list: ['x42', 42, null, true], nested: { token: '42' } };
+
+    expect(logger.redactValue(input)).toEqual({
+      list: ['x***', 42, null, true],
+      nested: { token: '***' },
+    });
+    expect(input.nested.token).toBe('42');
+  });
+
   it('getLogs() returns a copy — mutating it does not affect internal state', () => {
     const logger = new Logger();
     logger.stepEnd(0, makeStep(), 'success', 1);

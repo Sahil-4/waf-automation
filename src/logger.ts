@@ -12,17 +12,58 @@ export interface StepLogEntry {
 export class Logger {
   private logs: StepLogEntry[] = [];
   private stepTimers: Map<number, number> = new Map();
+  private secrets: Set<string> = new Set();
+
+  /** Masks `value` in all later output. Empty strings are ignored. */
+  registerSecret(value: string): void {
+    if (value === '') {
+      return;
+    }
+    // Covers the common re-encodings (URL component, whole URL, JSON string), not every possible one.
+    this.secrets.add(value);
+    this.secrets.add(encodeURIComponent(value));
+    this.secrets.add(encodeURI(value));
+    this.secrets.add(JSON.stringify(value).slice(1, -1));
+  }
+
+  /** Returns a copy of strings, arrays and plain objects with secrets masked. */
+  redactValue(value: unknown): unknown {
+    if (typeof value === 'string') {
+      return this.redact(value);
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => this.redactValue(item));
+    }
+    if (typeof value === 'object' && value !== null) {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, this.redactValue(item)]),
+      );
+    }
+    return value;
+  }
+
+  private redact(text: string): string {
+    if (this.secrets.size === 0) {
+      return text;
+    }
+    // Longest first, so a shorter secret cannot leave part of a longer one visible.
+    const pattern = [...this.secrets]
+      .sort((a, b) => b.length - a.length)
+      .map((secret) => secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('|');
+    return text.replace(new RegExp(pattern, 'g'), '***');
+  }
 
   info(message: string): void {
-    console.log(`[waf] INFO  ${message}`);
+    console.log(`[waf] INFO  ${this.redact(message)}`);
   }
 
   warn(message: string): void {
-    console.warn(`[waf] WARN  ${message}`);
+    console.warn(`[waf] WARN  ${this.redact(message)}`);
   }
 
   error(message: string): void {
-    console.error(`[waf] ERROR ${message}`);
+    console.error(`[waf] ERROR ${this.redact(message)}`);
   }
 
   stepStart(index: number, step: Step): void {
@@ -36,8 +77,9 @@ export class Logger {
     step: Step,
     status: StepLogEntry['status'],
     durationMs: number,
-    error?: string,
+    rawError?: string,
   ): void {
+    const error = rawError === undefined ? undefined : this.redact(rawError);
     const label = step.label ?? step.action;
     const entry: StepLogEntry = {
       stepIndex: index,

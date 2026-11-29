@@ -64,6 +64,10 @@ vi.mock('./session', () => ({
   saveStorageState: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('./generate', () => ({
+  generateValue: vi.fn(),
+}));
+
 import { browserOpen, browserClose } from './browser';
 import { navigate, reload, goBack } from './navigation';
 import { click, typeText, clear, pressKey, selectOption, hover, scroll } from './interaction';
@@ -83,6 +87,7 @@ import {
   AssertionConfigError,
 } from './assert';
 import { saveStorageState } from './session';
+import { generateValue } from './generate';
 
 const context = {} as RuntimeContext;
 const page = { id: 'real-page' } as unknown as Page;
@@ -132,6 +137,7 @@ describe('dispatch — uniform (step, context, page, browser, logger) routes', (
     ['assert-count', assertCount as ReturnType<typeof vi.fn>],
     ['assert-equals', assertEquals as ReturnType<typeof vi.fn>],
     ['save-storage-state', saveStorageState as ReturnType<typeof vi.fn>],
+    ['generate-value', generateValue as ReturnType<typeof vi.fn>],
   ];
 
   it.each(cases)(

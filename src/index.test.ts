@@ -181,6 +181,41 @@ describe('run — soft failures', () => {
   });
 });
 
+describe('run — token pre-flight', () => {
+  it.each([false, true])('fails on a missing variable (dry-run %s)', async (dryRun) => {
+    const config = makeConfig({ steps: [{ action: 'log', argument: '{{env.WAF_NOT_SET}}' }] });
+
+    const result = await run({ config, dryRun });
+
+    expect(result).toMatchObject({ status: 'failed', failedStep: null, log: [], context: {} });
+    expect(result.softFailures).toEqual([]);
+    expect(executeSteps).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      '[waf] ERROR Missing environment variable(s): WAF_NOT_SET',
+    );
+  });
+
+  it.each(['success', 'failure'])(
+    'masks secrets in the returned context on %s',
+    async (outcome) => {
+      vi.mocked(executeSteps).mockImplementation(
+        (steps, context, page, browser, logger: Logger) => {
+          logger.registerSecret('s3cret');
+          context.set('saved', { token: 's3cret' });
+          if (outcome === 'failure') {
+            throw new Error('boom');
+          }
+          return Promise.resolve({ page, browser });
+        },
+      );
+
+      const result = await run({ config: makeConfig() });
+
+      expect(result.context).toEqual({ saved: { token: '***' } });
+    },
+  );
+});
+
 describe('run — loadConfig failure', () => {
   it('returns a failed RunResult instead of throwing', async () => {
     vi.mocked(loadConfig).mockRejectedValue(new Error('config not found'));
