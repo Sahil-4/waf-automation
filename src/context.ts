@@ -26,6 +26,7 @@ export class RuntimeContext {
   private untaggedNetwork: UntaggedNetworkEvent[] = [];
   private networkEvents: NetworkEvent[] = [];
   private pendingConsoleErrors: string[] = [];
+  private capturedErrors: WeakSet<object> = new WeakSet();
 
   constructor(config: WafConfig, logger: Logger) {
     this.logger = logger;
@@ -95,6 +96,17 @@ export class RuntimeContext {
     const drained = this.pendingConsoleErrors;
     this.pendingConsoleErrors = [];
     return drained;
+  }
+
+  /** Marks an error whose failure evidence is already saved. Non-objects cannot be marked. */
+  markCaptured(error: unknown): void {
+    if (typeof error === 'object' && error !== null) {
+      this.capturedErrors.add(error);
+    }
+  }
+
+  isCaptured(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && this.capturedErrors.has(error);
   }
 
   interpolate(str: string): string {

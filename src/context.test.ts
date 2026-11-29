@@ -232,3 +232,21 @@ describe('RuntimeContext — console errors', () => {
     expect(ctx.drainConsoleErrors()).toEqual(['c']);
   });
 });
+
+describe('RuntimeContext — captured errors', () => {
+  it('marks error objects by identity and ignores non-objects', () => {
+    const ctx = new RuntimeContext(
+      { name: 't', browser: { headless: true }, steps: [] },
+      new Logger(),
+    );
+    const error = new Error('boom');
+    ctx.markCaptured(error);
+    ctx.markCaptured('boom');
+    ctx.markCaptured(null);
+
+    expect(ctx.isCaptured(error)).toBe(true);
+    expect(ctx.isCaptured(new Error('boom'))).toBe(false);
+    expect(ctx.isCaptured('boom')).toBe(false);
+    expect(ctx.isCaptured(null)).toBe(false);
+  });
+});

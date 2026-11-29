@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { mkdtempSync, rmSync } from 'fs';
+import os from 'os';
+import path from 'path';
 import { executeSteps } from './executor';
 import { RuntimeContext } from './context';
 import { Logger } from './logger';
@@ -6,13 +9,25 @@ import { BreakSignal } from './actions/control';
 import type { Step, WafConfig } from './index';
 import { errors, type Page, type Browser } from 'playwright';
 
+// calls through to the real capture, which does nothing unless failureDir is set
+vi.mock('./failure-evidence', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./failure-evidence')>();
+  return { captureFailureEvidence: vi.fn(original.captureFailureEvidence) };
+});
+
 vi.mock('./actions/index', () => ({
   dispatch: vi.fn().mockResolvedValue({}),
 }));
 
 import { dispatch } from './actions/index';
+import { captureFailureEvidence } from './failure-evidence';
 
 const config: WafConfig = { name: 't', browser: { headless: true }, steps: [] };
+const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'waf-executor-test-'));
+
+afterAll(() => {
+  rmSync(tmpDir, { recursive: true, force: true });
+});
 const page = { id: 'page' } as unknown as Page;
 const browser = { id: 'browser' } as unknown as Browser;
 
@@ -615,5 +630,83 @@ describe('executeSteps — console errors', () => {
     );
 
     expect(logger.getLogs().map((l) => l.consoleErrors)).toEqual([undefined, ['boom']]);
+  });
+});
+
+describe('executeSteps — failure evidence', () => {
+  const labels = (): unknown[] =>
+    vi.mocked(captureFailureEvidence).mock.calls.map((call) => call[2]);
+
+  async function execute(steps: Step[], cfg = config, pg = page): Promise<Logger> {
+    const logger = new Logger();
+    await executeSteps(steps, makeContext(), pg, browser, logger, cfg).catch(() => {});
+    return logger;
+  }
+
+  it.each([
+    ['failed', {}, () => vi.mocked(dispatch).mockRejectedValueOnce(new Error('x'))],
+    [
+      'ignored',
+      { onError: 'ignore' },
+      () => vi.mocked(dispatch).mockRejectedValueOnce(new Error('x')),
+    ],
+    ['soft-failed', {}, () => vi.mocked(dispatch).mockResolvedValueOnce({ softFailure: 'x' })],
+  ] as const)('captures once for a %s step', async (status, fields, arrange) => {
+    arrange();
+
+    const logger = await execute([{ action: 'click', label: 'save', ...fields }]);
+
+    expect(logger.getLogs()[0].status).toBe(status);
+    expect(captureFailureEvidence).toHaveBeenCalledTimes(1);
+    expect(captureFailureEvidence).toHaveBeenCalledWith(undefined, page, 'save', logger);
+  });
+
+  it('does not capture for success, skipped or break', async () => {
+    const waitForSelector = vi.fn().mockRejectedValue(new errors.TimeoutError('timed out'));
+    vi.mocked(dispatch).mockResolvedValueOnce({}).mockRejectedValueOnce(new BreakSignal());
+
+    await execute(
+      [{ action: 'click', ifExists: '#x' }, { action: 'reload' }, { action: 'break' }],
+      config,
+      { waitForSelector } as unknown as Page,
+    );
+
+    expect(captureFailureEvidence).not.toHaveBeenCalled();
+  });
+
+  it.each(['fail', 'ignore'] as const)(
+    'captures a nested failure once, at the innermost step (outer onError: %s)',
+    async (onError) => {
+      vi.mocked(dispatch).mockImplementation(async (step, ctx, pg, br, log, cfg, run) => {
+        if (step.action === 'if') {
+          await run(step.steps ?? [], ctx, pg, br, log);
+          return {};
+        }
+        throw new Error('deep');
+      });
+      const inner: Step = { action: 'click', label: 'inner' };
+      const middle: Step = { action: 'if', steps: [inner] };
+
+      await execute([{ action: 'if', onError, steps: [middle] }]);
+
+      expect(labels()).toEqual(['inner']);
+    },
+  );
+
+  it('keeps the step status and error when capturing fails', async () => {
+    vi.mocked(dispatch).mockRejectedValueOnce(new Error('real failure'));
+    const closed = {
+      url: () => {
+        throw new Error('closed');
+      },
+      screenshot: () => Promise.reject(new Error('closed')),
+      content: () => Promise.reject(new Error('closed')),
+    } as unknown as Page;
+
+    const logger = await execute([{ action: 'click' }], { ...config, failureDir: tmpDir }, closed);
+
+    expect(logger.getLogs()).toEqual([
+      expect.objectContaining({ status: 'failed', error: 'real failure' }),
+    ]);
   });
 });

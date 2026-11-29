@@ -5,6 +5,7 @@ import type { Logger } from './logger';
 import { dispatch } from './actions/index';
 import { BreakSignal } from './actions/control';
 import { reportNetworkEvents } from './network';
+import { captureFailureEvidence } from './failure-evidence';
 
 /**
  * Returns a copy of `step` with the tokens in its own fields resolved. Child `steps` are left
@@ -141,6 +142,8 @@ export async function executeSteps(
 
       const durationMs = Date.now() - startMs;
       if (result.softFailure !== undefined) {
+        const label = step.label ?? step.action;
+        await captureFailureEvidence(config.failureDir, currentPage, label, logger);
         logger.stepEnd(i, step, 'soft-failed', durationMs, result.softFailure, consoleErrors);
       } else {
         logger.stepEnd(i, step, 'success', durationMs, undefined, consoleErrors);
@@ -157,6 +160,13 @@ export async function executeSteps(
       consoleErrors.push(...context.drainConsoleErrors());
 
       const message = err instanceof Error ? err.message : String(err);
+
+      // the same error reaches every enclosing step; only the innermost one captures
+      if (!context.isCaptured(err)) {
+        context.markCaptured(err);
+        const label = step.label ?? step.action;
+        await captureFailureEvidence(config.failureDir, currentPage, label, logger);
+      }
 
       if (raw.onError === 'ignore') {
         logger.stepEnd(i, step, 'ignored', durationMs, message, consoleErrors);

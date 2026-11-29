@@ -225,3 +225,18 @@ describe('Logger console errors', () => {
     expect(console.warn).toHaveBeenCalledWith('[waf] WARN  console error during "unknown": late');
   });
 });
+
+describe('Logger — escaped forms of a secret', () => {
+  const secret = 'p&ss "w<o>rd\u00a0x';
+
+  it.each([
+    ['HTML text', 'p&amp;ss "w&lt;o&gt;rd&nbsp;x'],
+    ['HTML attribute, angles escaped', 'p&amp;ss &quot;w&lt;o&gt;rd&nbsp;x'],
+    ['HTML attribute, angles raw', 'p&amp;ss &quot;w<o>rd&nbsp;x'],
+    ['form-encoded', 'p%26ss+%22w%3Co%3Erd%C2%A0x'],
+  ])('masks the %s form', (_form, encoded) => {
+    const logger = new Logger();
+    logger.registerSecret(secret);
+    expect(logger.redactValue(`[${encoded}]`)).toBe('[***]');
+  });
+});

@@ -114,6 +114,11 @@ export interface WafConfig {
    * `ignore` is a list of URL globs or `regex:` patterns that are never recorded.
    */
   network?: { failOn?: string; warnOn?: string; ignore?: string[] };
+  /**
+   * Where to save a screenshot, the HTML and the URL when a step fails, relative to the working
+   * directory. The screenshot is not masked.
+   */
+  failureDir?: string;
   steps: Step[];
   /**
    * Cleanup steps that run after `steps`, whether or not they succeeded. They run after any

@@ -13,6 +13,15 @@ export interface StepLogEntry {
   phase: 'main' | 'finally';
 }
 
+// How a browser serializes a value in `page.content()`. Browsers differ on whether `<` and `>` are
+// escaped inside attributes, so both attribute forms are returned.
+function htmlForms(value: string): string[] {
+  const base = value.replace(/&/g, '&amp;').replace(/\u00a0/g, '&nbsp;');
+  const angles = (text: string): string => text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const attribute = base.replace(/"/g, '&quot;');
+  return [angles(base), attribute, angles(attribute)];
+}
+
 export class Logger {
   private logs: StepLogEntry[] = [];
   private stepTimers: Map<number, number> = new Map();
@@ -34,11 +43,16 @@ export class Logger {
     if (value === '') {
       return;
     }
-    // Covers the common re-encodings (URL component, whole URL, JSON string), not every possible one.
+    // Covers the common re-encodings (URL component, whole URL, form field, JSON string, HTML
+    // text and attribute), not every possible one.
     this.secrets.add(value);
     this.secrets.add(encodeURIComponent(value));
     this.secrets.add(encodeURI(value));
+    this.secrets.add(new URLSearchParams({ v: value }).toString().slice('v='.length));
     this.secrets.add(JSON.stringify(value).slice(1, -1));
+    for (const form of htmlForms(value)) {
+      this.secrets.add(form);
+    }
   }
 
   /** Returns a copy of strings, arrays and plain objects with secrets masked. */
