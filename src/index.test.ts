@@ -423,3 +423,67 @@ describe('run — fragment cleanup', () => {
     expect(seen).toBe(dir);
   });
 });
+
+describe('run — network', () => {
+  const event = { url: 'http://a/x?k=s3cret', method: 'GET', status: 500 };
+
+  /** Records a response in each listed phase after its last step check. */
+  function lateResponses(severity: 'fail' | 'warn', phases: string[]): void {
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser, logger: Logger) => {
+      logger.registerSecret('s3cret');
+      logger.stepEnd(0, { action: 'click', label: 'save' }, 'success', 1);
+      logger.stepEnd(1, { action: 'click', label: 'gone' }, 'skipped', 1);
+      if (phases.includes(logger.getPhase())) {
+        context.recordNetworkEvent({ ...event, severity });
+      }
+      return Promise.resolve({ page, browser });
+    });
+  }
+
+  it.each([
+    ['the main steps', 'main'],
+    ['cleanup', 'finally'],
+  ])('fails the run for a late response after %s, with no log entry', async (_case, phase) => {
+    lateResponses('fail', [phase]);
+
+    const result = await run({ config: makeConfig({ finally: [{ action: 'reload' }] }) });
+
+    expect(result).toMatchObject({ status: 'failed', failedStep: null, finallyFailures: [] });
+    expect(result.log.every((l) => l.status !== 'failed')).toBe(true);
+    expect(result.networkEvents).toEqual([
+      expect.objectContaining({ stepIndex: 0, stepLabel: 'save', url: 'http://a/x?k=***' }),
+    ]);
+    expect(console.error).toHaveBeenCalledWith(
+      '[waf] ERROR network: GET http://a/x?k=*** returned 500 (after step "save")',
+    );
+  });
+
+  it('stays successful for a late warning', async () => {
+    lateResponses('warn', ['main']);
+
+    const result = await run({ config: makeConfig() });
+
+    expect(result.status).toBe('success');
+    expect(result.networkEvents).toHaveLength(1);
+  });
+
+  it('attributes to "unknown" when no step was logged', async () => {
+    vi.mocked(executeSteps).mockImplementation((steps, context, page, browser) => {
+      context.recordNetworkEvent({ ...event, severity: 'fail' });
+      return Promise.resolve({ page, browser });
+    });
+
+    const result = await run({ config: makeConfig() });
+
+    expect(result.networkEvents).toEqual([
+      expect.objectContaining({ stepIndex: -1, stepLabel: 'unknown' }),
+    ]);
+  });
+
+  it.each([false, true])('rejects a bad threshold before running (dry-run %s)', async (dryRun) => {
+    const result = await run({ config: makeConfig({ network: { failOn: '5xx' } }), dryRun });
+
+    expect(result).toMatchObject({ status: 'failed', networkEvents: [], log: [] });
+    expect(executeSteps).not.toHaveBeenCalled();
+  });
+});

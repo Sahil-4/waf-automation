@@ -4,6 +4,7 @@ import type { RuntimeContext } from './context';
 import type { Logger } from './logger';
 import { dispatch } from './actions/index';
 import { BreakSignal } from './actions/control';
+import { reportNetworkEvents } from './network';
 
 /**
  * Returns a copy of `step` with the tokens in its own fields resolved. Child `steps` are left
@@ -124,6 +125,12 @@ export async function executeSteps(
         onHandleChange?.(currentPage, currentBrowser);
       }
 
+      // after the handle is saved: a throw here must not lose a browser that did open
+      const networkFailure = reportNetworkEvents(context, logger, i, step.label ?? step.action);
+      if (networkFailure !== undefined) {
+        throw new Error(networkFailure);
+      }
+
       const durationMs = Date.now() - startMs;
       if (result.softFailure !== undefined) {
         logger.stepEnd(i, step, 'soft-failed', durationMs, result.softFailure);
@@ -133,9 +140,12 @@ export async function executeSteps(
     } catch (err) {
       const durationMs = Date.now() - startMs;
 
+      // not tagged on break: the enclosing loop picks the events up and can fail for them
       if (err instanceof BreakSignal) {
         throw err;
       }
+      // recorded for visibility only, since the step is already failing
+      reportNetworkEvents(context, logger, i, step.label ?? step.action);
 
       const message = err instanceof Error ? err.message : String(err);
 

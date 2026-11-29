@@ -1,11 +1,12 @@
 import path from 'path';
 import type { StepLogEntry } from './logger';
 import { Logger } from './logger';
-import { RuntimeContext } from './context';
+import { RuntimeContext, type NetworkEvent } from './context';
 import { loadConfig } from './loader';
 import { executeSteps } from './executor';
 import { validateTokens } from './env';
 import { setConfigDir } from './fragment';
+import { reportNetworkEvents, validateNetwork, waitForPendingRequests } from './network';
 
 export type ActionType =
   | 'browser-open'
@@ -103,6 +104,11 @@ export interface WafConfig {
     storageState?: string;
   };
   variables?: Record<string, string>;
+  /**
+   * Watches every HTTP response. `failOn`/`warnOn` are thresholds such as `>=500` or `404`;
+   * `ignore` is a list of URL globs or `regex:` patterns that are never recorded.
+   */
+  network?: { failOn?: string; warnOn?: string; ignore?: string[] };
   steps: Step[];
   /**
    * Cleanup steps that run after `steps`, whether or not they succeeded. They run after any
@@ -123,9 +129,30 @@ export interface RunResult {
    * successful run.
    */
   finallyFailures: StepLogEntry[];
+  /** Out-of-range responses seen by the `network` watch. */
+  networkEvents: NetworkEvent[];
   context: Record<string, unknown>;
   log: StepLogEntry[];
   durationMs: number;
+}
+
+/**
+ * Picks up responses that arrived after the last step check of a group of steps, attributing them
+ * to the last step that ran (`logs` holds that group's entries). Returns true if one is a failure.
+ */
+async function checkLateResponses(
+  context: RuntimeContext,
+  logger: Logger,
+  logs: () => StepLogEntry[],
+): Promise<boolean> {
+  await waitForPendingRequests(context);
+  const last = [...logs()].reverse().find((l) => l.status !== 'skipped');
+  const label = last?.label ?? 'unknown';
+  const failure = reportNetworkEvents(context, logger, last?.stepIndex ?? -1, label);
+  if (failure !== undefined) {
+    logger.error(`${failure} (after step "${label}")`);
+  }
+  return failure !== undefined;
 }
 
 export async function run(options: {
@@ -141,6 +168,7 @@ export async function run(options: {
     config = typeof options.config === 'string' ? await loadConfig(options.config) : options.config;
     // Before dry-run and execution, so a bad token never reaches a browser.
     validateTokens(config);
+    validateNetwork(config.network);
   } catch (err) {
     logger.error(err instanceof Error ? err.message : String(err));
     return {
@@ -148,6 +176,7 @@ export async function run(options: {
       failedStep: null,
       softFailures: [],
       finallyFailures: [],
+      networkEvents: [],
       context: {},
       log: logger.getLogs(),
       durationMs: Date.now() - startMs,
@@ -181,6 +210,7 @@ export async function run(options: {
       failedStep: null,
       softFailures: [],
       finallyFailures: [],
+      networkEvents: [],
       context: maskedContext(),
       log: logger.getLogs(),
       durationMs: Date.now() - startMs,
@@ -214,6 +244,8 @@ export async function run(options: {
   } catch {
     mainThrew = true;
   }
+  // before cleanup, so a late response from the main steps cannot fail a cleanup step
+  let lateNetworkFailure = await checkLateResponses(context, logger, () => logger.getLogs());
 
   // Newest fragment first, so what was set up first (a login) is torn down after what used it.
   // Top-level `finally` is last, where it can close the browser.
@@ -228,12 +260,16 @@ export async function run(options: {
   }
   // One call per group, so a failed cleanup does not skip the others.
   for (const cleanup of cleanups) {
+    const logStart = logger.getLogs().length;
     try {
       await executeSteps(cleanup, context, page, browser, logger, config);
     } catch (err) {
       finallyThrew = true;
       // A stray `break` throws without logging a step, so report every throw here.
       logger.error(`finally failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (await checkLateResponses(context, logger, () => logger.getLogs().slice(logStart))) {
+      lateNetworkFailure = true;
     }
   }
 
@@ -260,6 +296,7 @@ export async function run(options: {
   const failed =
     mainThrew ||
     finallyThrew ||
+    lateNetworkFailure ||
     softFailures.length > 0 ||
     finallyLogs.some((l) => l.status === 'soft-failed');
 
@@ -268,10 +305,11 @@ export async function run(options: {
     failedStep,
     softFailures,
     finallyFailures: finallyLogs.filter((l) => l.status === 'failed' || l.status === 'soft-failed'),
+    networkEvents: logger.redactValue(context.getNetworkEvents()) as NetworkEvent[],
     context: maskedContext(),
     log: logs,
     durationMs: Date.now() - startMs,
   };
 }
 
-export type { StepLogEntry };
+export type { StepLogEntry, NetworkEvent };

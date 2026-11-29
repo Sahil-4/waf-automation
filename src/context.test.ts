@@ -190,3 +190,29 @@ describe('RuntimeContext — queued cleanup', () => {
     expect(ctx.isPreResolved({ ...step })).toBe(false);
   });
 });
+
+describe('RuntimeContext — network events', () => {
+  const event = { url: 'http://a/x', method: 'GET', status: 500, severity: 'fail' as const };
+
+  it('buffers until tagged, then tags each event only once', () => {
+    const ctx = new RuntimeContext(
+      { name: 't', browser: { headless: true }, steps: [] },
+      new Logger(),
+    );
+    ctx.recordNetworkEvent(event);
+    expect(ctx.getNetworkEvents()).toEqual([]);
+
+    expect(ctx.tagPendingNetworkEvents(1, 'save')).toEqual([
+      { ...event, stepIndex: 1, stepLabel: 'save' },
+    ]);
+    expect(ctx.tagPendingNetworkEvents(2, 'next')).toEqual([]);
+    ctx.recordNetworkEvent({ ...event, status: 404 });
+    ctx.tagPendingNetworkEvents(3, 'last');
+    ctx.getNetworkEvents().pop();
+
+    expect(ctx.getNetworkEvents().map((e) => [e.stepIndex, e.status])).toEqual([
+      [1, 500],
+      [3, 404],
+    ]);
+  });
+});

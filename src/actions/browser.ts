@@ -4,6 +4,7 @@ import { chromium, firefox, webkit, type Browser, type Page } from 'playwright';
 import type { Step, WafConfig } from '../index';
 import type { RuntimeContext } from '../context';
 import type { Logger } from '../logger';
+import { waitForPendingRequests, watchNetwork } from '../network';
 
 export interface BrowserHandle {
   browser: Browser;
@@ -57,6 +58,8 @@ export async function browserOpen(
     throw err;
   }
   const page = await browserContext.newPage();
+  // before the first navigation, so its responses are watched too
+  watchNetwork(page, config.network, context);
 
   if (step.argument) {
     logger.info(`Navigating to ${step.argument}`);
@@ -68,10 +71,12 @@ export async function browserOpen(
 
 export async function browserClose(
   _step: Step,
-  _context: RuntimeContext,
+  context: RuntimeContext,
   _page: Page,
   browser: Browser,
   _logger: Logger,
 ): Promise<void> {
+  // responses still in flight would be lost with the browser
+  await waitForPendingRequests(context);
   await browser.close();
 }

@@ -372,3 +372,104 @@ describe('executeSteps — ifExists', () => {
     },
   );
 });
+
+describe('executeSteps — network events', () => {
+  const event = { url: 'http://a/x', method: 'POST', status: 500, severity: 'fail' as const };
+  const steps: Step[] = [{ action: 'click', label: 'save' }, { action: 'reload' }];
+
+  /** The first dispatch records `severity` and then resolves or rejects. */
+  function recordDuringFirstStep(
+    severity: 'fail' | 'warn',
+    outcome: () => Promise<object> = () => Promise.resolve({}),
+  ): void {
+    vi.mocked(dispatch).mockImplementationOnce((_step, ctx) => {
+      ctx.recordNetworkEvent({ ...event, severity });
+      return outcome();
+    });
+  }
+
+  async function execute(list = steps) {
+    const context = makeContext();
+    const logger = new Logger();
+    const outcome = await executeSteps(list, context, page, browser, logger, config).then(
+      () => undefined,
+      (err: Error) => err,
+    );
+    return { context, logger, outcome, statuses: logger.getLogs().map((l) => l.status) };
+  }
+
+  it('fails the step that was running on a "fail" response', async () => {
+    recordDuringFirstStep('fail');
+
+    const { context, outcome, statuses } = await execute();
+
+    expect(outcome?.message).toBe('network: POST http://a/x returned 500');
+    expect(statuses).toEqual(['failed']);
+    expect(context.getNetworkEvents()).toEqual([
+      expect.objectContaining({ stepIndex: 0, stepLabel: 'save' }),
+    ]);
+  });
+
+  it('lets onError: ignore swallow it', async () => {
+    recordDuringFirstStep('fail');
+
+    const { outcome, statuses } = await execute([{ action: 'click', onError: 'ignore' }, steps[1]]);
+
+    expect(outcome).toBeUndefined();
+    expect(statuses).toEqual(['ignored', 'success']);
+  });
+
+  it('turns a soft assertion on the same step into a hard failure', async () => {
+    recordDuringFirstStep('fail', () => Promise.resolve({ softFailure: 'soft' }));
+
+    const { statuses, logger } = await execute();
+
+    expect(statuses).toEqual(['failed']);
+    expect(logger.getLogs()[0].error).toContain('network:');
+  });
+
+  it('only warns on a "warn" response', async () => {
+    recordDuringFirstStep('warn');
+
+    const { context, outcome, statuses } = await execute();
+
+    expect(outcome).toBeUndefined();
+    expect(statuses).toEqual(['success', 'success']);
+    expect(context.getNetworkEvents()).toHaveLength(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      '[waf] WARN  network: POST http://a/x returned 500 during step "save"',
+    );
+  });
+
+  it('keeps the step own error, still tagging the event', async () => {
+    recordDuringFirstStep('fail', () => Promise.reject(new Error('own failure')));
+
+    const { context, outcome, logger } = await execute();
+
+    expect(outcome?.message).toBe('own failure');
+    expect(logger.getLogs()).toHaveLength(1);
+    expect(context.getNetworkEvents()).toEqual([expect.objectContaining({ stepIndex: 0 })]);
+  });
+
+  it('leaves events untagged when a break passes through', async () => {
+    recordDuringFirstStep('fail', () => Promise.reject(new BreakSignal()));
+
+    const { context, outcome } = await execute();
+
+    expect(outcome).toBeInstanceOf(BreakSignal);
+    expect(context.getNetworkEvents()).toEqual([]);
+    expect(context.tagPendingNetworkEvents(0, 'loop')).toHaveLength(1);
+  });
+
+  it('saves the browser handle before failing for a response', async () => {
+    const handle = { browser, page: { id: 'new' } as unknown as Page };
+    recordDuringFirstStep('fail', () => Promise.resolve({ browserHandle: handle }));
+    const onHandleChange = vi.fn();
+
+    await expect(
+      executeSteps(steps, makeContext(), page, browser, new Logger(), config, onHandleChange),
+    ).rejects.toThrow('network:');
+
+    expect(onHandleChange).toHaveBeenCalledWith(handle.page, browser);
+  });
+});

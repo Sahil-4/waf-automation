@@ -1,11 +1,25 @@
 import type { Step, WafConfig } from './index';
 import type { Logger } from './logger';
 
+/** An out-of-range HTTP response, attributed to the step that was checked when it was picked up. */
+export interface NetworkEvent {
+  url: string;
+  method: string;
+  status: number;
+  severity: 'fail' | 'warn';
+  stepIndex: number;
+  stepLabel: string;
+}
+
+type UntaggedNetworkEvent = Omit<NetworkEvent, 'stepIndex' | 'stepLabel'>;
+
 export class RuntimeContext {
   private store: Map<string, unknown> = new Map();
   private logger: Logger;
   private pendingFinally: Step[][] = [];
   private preResolved: WeakSet<Step> = new WeakSet();
+  private untaggedNetwork: UntaggedNetworkEvent[] = [];
+  private networkEvents: NetworkEvent[] = [];
 
   constructor(config: WafConfig, logger: Logger) {
     this.logger = logger;
@@ -45,6 +59,24 @@ export class RuntimeContext {
 
   isPreResolved(step: Step): boolean {
     return this.preResolved.has(step);
+  }
+
+  /** Buffers a response until a step is there to attribute it to. */
+  recordNetworkEvent(event: UntaggedNetworkEvent): void {
+    this.untaggedNetwork.push(event);
+  }
+
+  /** Attributes every buffered event to the step and returns just those. */
+  tagPendingNetworkEvents(stepIndex: number, stepLabel: string): NetworkEvent[] {
+    const tagged = this.untaggedNetwork.map((event) => ({ ...event, stepIndex, stepLabel }));
+    this.untaggedNetwork = [];
+    this.networkEvents.push(...tagged);
+    return tagged;
+  }
+
+  /** Returns a copy of the attributed events, in the order they were tagged. */
+  getNetworkEvents(): NetworkEvent[] {
+    return [...this.networkEvents];
   }
 
   interpolate(str: string): string {
