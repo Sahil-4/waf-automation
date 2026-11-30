@@ -516,3 +516,30 @@ describe('run — late console errors', () => {
     },
   );
 });
+
+describe('run — retry pre-flight', () => {
+  it.each([false, true])('rejects a bad retry before running (dry-run %s)', async (dryRun) => {
+    const config = makeConfig({ finally: [{ action: 'type', retry: { times: 1 } }] });
+
+    const result = await run({ config, dryRun });
+
+    expect(result).toMatchObject({ status: 'failed', log: [] });
+    expect(executeSteps).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('Invalid retry: finally[0]: retry is only allowed on'),
+    );
+  });
+});
+
+describe('run — defaultTimeout pre-flight', () => {
+  it.each([false, true])('rejects a quoted number before running (dry-run %s)', async (dryRun) => {
+    const config = makeConfig({
+      browser: { headless: true, defaultTimeout: '5000' as unknown as number },
+    });
+
+    const result = await run({ config, dryRun });
+
+    expect(result).toMatchObject({ status: 'failed', log: [] });
+    expect(executeSteps).not.toHaveBeenCalled();
+  });
+});

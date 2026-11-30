@@ -1,5 +1,7 @@
 import type { Step, WafConfig } from './index';
 import { readConfigFile } from './loader';
+import { validateRetry } from './retry';
+import { walkSteps } from './walk-steps';
 
 export interface Fragment {
   steps: Step[];
@@ -24,19 +26,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function containsUse(steps: unknown): boolean {
-  return (
-    Array.isArray(steps) &&
-    steps.some(
-      (step: unknown) =>
-        isRecord(step) &&
-        (step['action'] === 'use' || containsUse(step['steps']) || containsUse(step['elseSteps'])),
-    )
-  );
+  let found = false;
+  walkSteps(steps, 'steps', (step) => {
+    found ||= step['action'] === 'use';
+  });
+  return found;
 }
 
 /**
  * Loads a fragment file: `steps` and an optional `finally`.
- * Throws if the file cannot be read or parsed, has the wrong shape, or contains a `use` step.
+ * Throws if the file cannot be read or parsed, has the wrong shape, contains a `use` step or has
+ * an invalid `retry`.
  */
 export async function loadFragment(filePath: string): Promise<Fragment> {
   const { parsed, resolved } = await readConfigFile(filePath);
@@ -56,6 +56,9 @@ export async function loadFragment(filePath: string): Promise<Fragment> {
       `Fragment "${resolved}" contains a "use" step; nested fragments are not supported`,
     );
   }
+
+  // the config's pre-flight check does not open fragments, and a bad `retry` could loop forever
+  validateRetry(parsed, `Fragment "${resolved}": `);
 
   return { steps: steps as Step[], finally: cleanup as Step[] | undefined };
 }

@@ -25,6 +25,7 @@ import { runWithResponseWait } from './response';
 import { saveStorageState } from './session';
 import { generateValue } from './generate';
 import { useAction } from './use';
+import { withRetry } from '../retry';
 
 export type ExecuteStepsFn = (
   steps: Step[],
@@ -89,7 +90,12 @@ export async function dispatch(
       return {};
 
     case 'click':
-      await runWithResponseWait(click, step, context, page, browser, logger);
+      // validation rejects `retry` with `waitForResponse`, so only one of the two applies
+      if (step.retry) {
+        await withRetry(step, logger, () => click(step, context, page, browser, logger));
+      } else {
+        await runWithResponseWait(click, step, context, page, browser, logger);
+      }
       return {};
     case 'type':
       await typeText(step, context, page, browser, logger);
@@ -111,13 +117,27 @@ export async function dispatch(
       return {};
 
     case 'wait-for-selector':
-      await waitForSelector(step, context, page, browser, logger);
+      if (step.retry) {
+        await withRetry(step, logger, () => waitForSelector(step, context, page, browser, logger));
+      } else {
+        await waitForSelector(step, context, page, browser, logger);
+      }
       return {};
     case 'wait-for-navigation':
-      await waitForNavigation(step, context, page, browser, logger);
+      if (step.retry) {
+        await withRetry(step, logger, () =>
+          waitForNavigation(step, context, page, browser, logger),
+        );
+      } else {
+        await waitForNavigation(step, context, page, browser, logger);
+      }
       return {};
     case 'wait-for-timeout':
-      await waitForTimeout(step, context, page, browser, logger);
+      if (step.retry) {
+        await withRetry(step, logger, () => waitForTimeout(step, context, page, browser, logger));
+      } else {
+        await waitForTimeout(step, context, page, browser, logger);
+      }
       return {};
 
     case 'scrape-text':

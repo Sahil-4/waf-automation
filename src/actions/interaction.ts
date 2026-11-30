@@ -20,8 +20,9 @@ export async function click(
 ): Promise<void> {
   const selector = resolveSelector(step);
   logger.info(`Clicking "${selector}"`);
-  await page.waitForSelector(selector, { timeout: 10000 });
-  await page.click(selector);
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
+  // unset leaves Playwright's own limit for the action
+  await page.click(selector, { timeout: step.timeout });
 }
 
 export async function typeText(
@@ -34,8 +35,8 @@ export async function typeText(
   const selector = resolveSelector(step);
   const text = step.argument ?? '';
   logger.info(`Typing into "${selector}"`);
-  await page.waitForSelector(selector, { timeout: 10000 });
-  await page.fill(selector, text);
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
+  await page.fill(selector, text, { timeout: step.timeout });
 }
 
 export async function clear(
@@ -47,8 +48,8 @@ export async function clear(
 ): Promise<void> {
   const selector = resolveSelector(step);
   logger.info(`Clearing "${selector}"`);
-  await page.waitForSelector(selector, { timeout: 10000 });
-  await page.fill(selector, '');
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
+  await page.fill(selector, '', { timeout: step.timeout });
 }
 
 export async function pressKey(
@@ -73,8 +74,8 @@ export async function selectOption(
   const selector = resolveSelector(step);
   const value = step.argument ?? '';
   logger.info(`Selecting option "${value}" in "${selector}"`);
-  await page.waitForSelector(selector, { timeout: 10000 });
-  await page.selectOption(selector, value);
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
+  await page.selectOption(selector, value, { timeout: step.timeout });
 }
 
 export async function hover(
@@ -86,8 +87,8 @@ export async function hover(
 ): Promise<void> {
   const selector = resolveSelector(step);
   logger.info(`Hovering over "${selector}"`);
-  await page.waitForSelector(selector, { timeout: 10000 });
-  await page.hover(selector);
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
+  await page.hover(selector, { timeout: step.timeout });
 }
 
 export async function scroll(

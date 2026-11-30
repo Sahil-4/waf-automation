@@ -6,6 +6,7 @@ import { loadConfig } from './loader';
 import { executeSteps } from './executor';
 import { validateTokens } from './env';
 import { setConfigDir } from './fragment';
+import { validateDefaultTimeout, validateRetry } from './retry';
 import { reportNetworkEvents, validateNetwork, waitForPendingRequests } from './network';
 
 export type ActionType =
@@ -68,6 +69,11 @@ export interface Step {
   target?: string;
   onError?: 'fail' | 'ignore';
   timeout?: number;
+  /**
+   * `click` and `wait-for-*` only, never with `waitForResponse`. `times` counts retries after
+   * the first attempt. A retried click can click twice, so use it only where that is harmless.
+   */
+  retry?: { times: number; delayMs?: number };
   condition?: Condition;
   steps?: Step[];
   elseSteps?: Step[];
@@ -107,6 +113,11 @@ export interface WafConfig {
      * A resource answered with an HTTP error status is recorded but never fails; use `network`.
      */
     failOnConsoleError?: boolean;
+    /**
+     * Milliseconds used where a step has no `timeout` of its own. It does not apply to
+     * `ifExists`, `navigate`, `reload`, `go-back` or the first load of `browser-open`.
+     */
+    defaultTimeout?: number;
   };
   variables?: Record<string, string>;
   /**
@@ -179,6 +190,8 @@ export async function run(options: {
     // Before dry-run and execution, so a bad token never reaches a browser.
     validateTokens(config);
     validateNetwork(config.network);
+    validateRetry(config);
+    validateDefaultTimeout(config.browser.defaultTimeout);
   } catch (err) {
     logger.error(err instanceof Error ? err.message : String(err));
     return {

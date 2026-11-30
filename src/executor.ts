@@ -110,6 +110,12 @@ export async function executeSteps(
         continue;
       }
 
+      // filled only now, so the `ifExists` check above keeps its own short default
+      const { defaultTimeout } = config.browser;
+      if (step.timeout === undefined && defaultTimeout !== undefined) {
+        step = { ...step, timeout: defaultTimeout };
+      }
+
       const result = await dispatch(
         step,
         context,

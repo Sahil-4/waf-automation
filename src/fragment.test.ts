@@ -68,3 +68,19 @@ describe('config directory', () => {
     expect(getConfigDir(config)).toBe('/somewhere');
   });
 });
+
+describe('loadFragment — retry', () => {
+  it.each([
+    ['steps', '{"steps":[{"action":"click","retry":{}}]}', /steps\[0\]: retry\.times/],
+    [
+      'finally',
+      '{"steps":[{"action":"log"}],"finally":[{"action":"click","retry":{"times":1},"waitForResponse":{"url":"x"}}]}',
+      /finally\[0\]: retry cannot be combined/,
+    ],
+  ])('rejects an invalid retry in %s, naming the file', async (where, content, message) => {
+    const loading = load(`retry-${where}.json`, content);
+
+    await expect(loading).rejects.toThrow(message);
+    await expect(load(`retry-${where}.json`, content)).rejects.toThrow(`retry-${where}.json": `);
+  });
+});

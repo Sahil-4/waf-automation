@@ -710,3 +710,38 @@ describe('executeSteps — failure evidence', () => {
     ]);
   });
 });
+
+describe('executeSteps — browser.defaultTimeout', () => {
+  const withDefault: WafConfig = {
+    ...config,
+    browser: { headless: true, defaultTimeout: 60000 },
+  };
+  const waitForSelector = vi.fn().mockResolvedValue({});
+  const gatedPage = { waitForSelector } as unknown as Page;
+
+  async function dispatched(step: Step, cfg = withDefault): Promise<Step> {
+    await executeSteps([step], makeContext(), gatedPage, browser, new Logger(), cfg);
+    return vi.mocked(dispatch).mock.calls[0][0];
+  }
+
+  it('fills an unset step timeout without changing the config step', async () => {
+    const step: Step = { action: 'click' };
+
+    expect((await dispatched(step)).timeout).toBe(60000);
+    expect(step).not.toHaveProperty('timeout');
+  });
+
+  it('leaves the step own timeout, and sets nothing without a default', async () => {
+    expect((await dispatched({ action: 'click', timeout: 5 })).timeout).toBe(5);
+    vi.mocked(dispatch).mockClear();
+    expect((await dispatched({ action: 'click' }, config)).timeout).toBeUndefined();
+  });
+
+  it('does not stretch the ifExists check, which only a step timeout changes', async () => {
+    expect((await dispatched({ action: 'click', ifExists: '#x' })).timeout).toBe(60000);
+    expect(waitForSelector).toHaveBeenLastCalledWith('#x', { state: 'attached', timeout: 2000 });
+
+    await dispatched({ action: 'click', ifExists: '#x', timeout: 5 });
+    expect(waitForSelector).toHaveBeenLastCalledWith('#x', { state: 'attached', timeout: 5 });
+  });
+});

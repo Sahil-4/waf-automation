@@ -157,6 +157,30 @@ describe('dispatch — uniform (step, context, page, browser, logger) routes', (
     },
   );
 
+  it.each([
+    ['click', click],
+    ['wait-for-selector', waitForSelector],
+    ['wait-for-navigation', waitForNavigation],
+    ['wait-for-timeout', waitForTimeout],
+  ] as const)('repeats a failing "%s" when it has retry', async (action, handler) => {
+    vi.mocked(handler).mockRejectedValueOnce(new Error('flaky'));
+    const step = makeStep(action, { retry: { times: 1 } });
+
+    await dispatch(step, context, page, browser, logger, config, executeStepsFn);
+
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores retry on an action that does not support it', async () => {
+    vi.mocked(hover).mockRejectedValueOnce(new Error('flaky'));
+    const step = makeStep('hover', { retry: { times: 1 } });
+
+    await expect(
+      dispatch(step, context, page, browser, logger, config, executeStepsFn),
+    ).rejects.toThrow('flaky');
+    expect(hover).toHaveBeenCalledTimes(1);
+  });
+
   it('does not call any handler other than the one routed to', async () => {
     await dispatch(makeStep('click'), context, page, browser, logger, config, executeStepsFn);
     expect(click).toHaveBeenCalledTimes(1);

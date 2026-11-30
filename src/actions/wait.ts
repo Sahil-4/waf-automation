@@ -25,14 +25,14 @@ export async function waitForSelector(
 }
 
 export async function waitForNavigation(
-  _step: Step,
+  step: Step,
   _context: RuntimeContext,
   page: Page,
   _browser: Browser,
   logger: Logger,
 ): Promise<void> {
   logger.info('Waiting for navigation (networkidle)');
-  await page.waitForLoadState('networkidle');
+  await page.waitForLoadState('networkidle', { timeout: step.timeout });
 }
 
 export async function waitForTimeout(
