@@ -35,6 +35,12 @@ export async function browserOpen(
   if (config.browser.userAgent) {
     contextOptions.userAgent = config.browser.userAgent;
   }
+  if (config.browser.baseUrl) {
+    contextOptions.baseURL = config.browser.baseUrl;
+  }
+  if (config.browser.ignoreHTTPSErrors !== undefined) {
+    contextOptions.ignoreHTTPSErrors = config.browser.ignoreHTTPSErrors;
+  }
 
   if (config.browser.storageState) {
     const resolved = path.resolve(config.browser.storageState);

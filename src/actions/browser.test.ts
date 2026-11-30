@@ -151,6 +151,38 @@ describe('browserOpen — launch options', () => {
     const callArgs = vi.mocked(browser.newContext).mock.calls.at(-1)?.[0];
     expect(callArgs).not.toHaveProperty('userAgent');
   });
+
+  it.each([
+    [{ baseUrl: 'http://app.test' }, { baseURL: 'http://app.test' }],
+    [{ ignoreHTTPSErrors: true }, { ignoreHTTPSErrors: true }],
+    [{ ignoreHTTPSErrors: false }, { ignoreHTTPSErrors: false }],
+  ])('passes %o to newContext', async (browserConfig, expected) => {
+    const browser = await chromium.launch();
+    await browserOpen(
+      { action: 'browser-open' },
+      makeContext(),
+      null,
+      null,
+      new Logger(),
+      makeConfig(browserConfig),
+    );
+    expect(browser.newContext).toHaveBeenLastCalledWith(expect.objectContaining(expected));
+  });
+
+  it('omits baseURL and ignoreHTTPSErrors when not provided', async () => {
+    const browser = await chromium.launch();
+    await browserOpen(
+      { action: 'browser-open' },
+      makeContext(),
+      null,
+      null,
+      new Logger(),
+      makeConfig(),
+    );
+    const callArgs = vi.mocked(browser.newContext).mock.calls.at(-1)?.[0];
+    expect(callArgs).not.toHaveProperty('baseURL');
+    expect(callArgs).not.toHaveProperty('ignoreHTTPSErrors');
+  });
 });
 
 describe('browserOpen — initial navigation', () => {

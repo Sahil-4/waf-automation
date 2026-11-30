@@ -109,6 +109,13 @@ export interface WafConfig {
     userAgent?: string;
     storageState?: string;
     /**
+     * Relative URLs in `browser-open` and `navigate` resolve against this, by standard URL
+     * rules: a leading `/` drops any path here. Used literally, with no `{{env.*}}` tokens.
+     */
+    baseUrl?: string;
+    /** Load pages whose HTTPS certificate is invalid, such as a self-signed one. */
+    ignoreHTTPSErrors?: boolean;
+    /**
      * Fail a step on a `console.error` or uncaught page error, including a connection failure.
      * A resource answered with an HTTP error status is recorded but never fails; use `network`.
      */
