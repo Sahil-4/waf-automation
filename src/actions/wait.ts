@@ -21,7 +21,7 @@ export async function waitForSelector(
   const selector = resolveSelector(step);
   const timeout = step.timeout ?? 10000;
   logger.info(`Waiting for selector "${selector}" (timeout: ${timeout}ms)`);
-  await page.waitForSelector(selector, { timeout });
+  await page.waitForSelector(selector, { timeout, state: step.state ?? 'visible' });
 }
 
 export async function waitForNavigation(

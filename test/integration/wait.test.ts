@@ -4,7 +4,7 @@ import path from 'path';
 import { waitForSelector, waitForTimeout } from '../../src/actions/wait';
 import { RuntimeContext } from '../../src/context';
 import { Logger } from '../../src/logger';
-import type { WafConfig } from '../../src/index';
+import type { Step, WafConfig } from '../../src/index';
 
 const fixtureUrl = 'file://' + path.resolve(__dirname, '../fixtures/sample-page.html');
 const config: WafConfig = { name: 't', browser: { headless: true }, steps: [] };
@@ -76,6 +76,34 @@ describe('wait-for-selector', () => {
         new Logger(),
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe('wait-for-selector state', () => {
+  // #hidden-target is in the DOM with display: none
+  const wait = (state?: Step['state']): Promise<void> =>
+    waitForSelector(
+      { action: 'wait-for-selector', selector: '#hidden-target', timeout: 300, state },
+      makeContext(),
+      page,
+      browser,
+      new Logger(),
+    );
+
+  it('resolves for hidden and attached on an element that is in the DOM but not shown', async () => {
+    await expect(wait('hidden')).resolves.toBeUndefined();
+    await expect(wait('attached')).resolves.toBeUndefined();
+  });
+
+  it.each([undefined, 'visible' as const])(
+    'times out for %s on the same element',
+    async (state) => {
+      await expect(wait(state)).rejects.toThrow(/Timeout 300ms/);
+    },
+  );
+
+  it('rejects an unknown state straight away', async () => {
+    await expect(wait('shown' as Step['state'])).rejects.toThrow(/state: expected one of/);
   });
 });
 

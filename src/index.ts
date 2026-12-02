@@ -70,6 +70,11 @@ export interface Step {
   onError?: 'fail' | 'ignore';
   timeout?: number;
   /**
+   * Which state `wait-for-selector` waits for. Defaults to `'visible'`. Other actions ignore it,
+   * and `ifExists` always waits for `'attached'`. An invalid value is rejected by Playwright.
+   */
+  state?: 'visible' | 'hidden' | 'attached' | 'detached';
+  /**
    * `click` and `wait-for-*` only, never with `waitForResponse`. `times` counts retries after
    * the first attempt. A retried click can click twice, so use it only where that is harmless.
    */
