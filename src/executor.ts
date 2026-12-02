@@ -7,6 +7,9 @@ import { BreakSignal } from './actions/control';
 import { reportNetworkEvents } from './network';
 import { captureFailureEvidence } from './failure-evidence';
 
+// Must match the cookie fields env.ts collects tokens from.
+const COOKIE_TEXT_FIELDS = new Set(['name', 'value', 'url', 'domain', 'path']);
+
 /**
  * Returns a copy of `step` with the tokens in its own fields resolved. Child `steps` are left
  * alone. A step already marked pre-resolved is returned as-is.
@@ -49,6 +52,23 @@ export function interpolateStep(step: Step, context: RuntimeContext): Step {
         typeof value === 'string' ? context.interpolate(value) : value,
       ]),
     );
+  }
+
+  const cookies: unknown = step.cookies;
+  // anything that is not an array of maps is left for addCookies and Playwright to reject
+  if (Array.isArray(cookies)) {
+    interpolated.cookies = cookies.map((cookie: unknown) =>
+      typeof cookie === 'object' && cookie !== null && !Array.isArray(cookie)
+        ? Object.fromEntries(
+            Object.entries(cookie).map(([key, value]) => [
+              key,
+              COOKIE_TEXT_FIELDS.has(key) && typeof value === 'string'
+                ? context.interpolate(value)
+                : value,
+            ]),
+          )
+        : cookie,
+    ) as Step['cookies'];
   }
 
   return interpolated;

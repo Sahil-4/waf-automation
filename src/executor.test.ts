@@ -286,6 +286,41 @@ describe('executeSteps — use params and pre-resolved steps', () => {
     expect(vi.mocked(dispatch).mock.calls[0][0].with).toEqual(bad);
   });
 
+  it('interpolates the text fields of each cookie and leaves the rest alone', async () => {
+    vi.stubEnv('WAF_COOKIE_TEST', 'from-env');
+    const context = makeContext({ id: 'u1' });
+    const cookie = {
+      name: 'sid-{{ctx.id}}',
+      value: '{{env.WAF_COOKIE_TEST}}',
+      domain: 'app.test',
+      path: '/{{ctx.id}}',
+      expires: 1900000000,
+      httpOnly: true,
+      secure: false,
+      sameSite: 'Lax' as const,
+    };
+    const steps: Step[] = [{ action: 'add-cookies', cookies: [cookie] }];
+
+    await executeSteps(steps, context, page, browser, new Logger(), config);
+    vi.unstubAllEnvs();
+
+    expect(vi.mocked(dispatch).mock.calls[0][0].cookies).toEqual([
+      { ...cookie, name: 'sid-u1', value: 'from-env', path: '/u1' },
+    ]);
+    expect(cookie.value).toBe('{{env.WAF_COOKIE_TEST}}');
+  });
+
+  it.each(['text', null, [null, 'x', 3]])(
+    'leaves malformed cookies (%j) for the handler',
+    async (bad) => {
+      const steps = [{ action: 'add-cookies', cookies: bad } as unknown as Step];
+
+      await executeSteps(steps, makeContext(), page, browser, new Logger(), config);
+
+      expect(vi.mocked(dispatch).mock.calls[0][0].cookies).toEqual(bad);
+    },
+  );
+
   it('does not interpolate a step marked pre-resolved', async () => {
     const context = makeContext({ name: 'later value' });
     const step: Step = { action: 'click', selector: '{{ctx.name}}' };

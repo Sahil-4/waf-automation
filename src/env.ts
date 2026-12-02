@@ -7,6 +7,8 @@ const ANY_TOKEN = /\{\{(?:env|ctx)\./;
 const STEP_FIELDS = new Set(['selector', 'argument', 'target', 'ifExists']);
 const CONDITION_FIELDS = new Set(['selector', 'key', 'value']);
 const CHILD_STEP_FIELDS = new Set(['steps', 'elseSteps']);
+// Must match the cookie fields interpolateStep (executor.ts) rewrites.
+const COOKIE_TEXT_FIELDS = new Set(['name', 'value', 'url', 'domain', 'path']);
 
 interface Findings {
   misplaced: string[];
@@ -68,6 +70,27 @@ function checkParams(params: unknown, path: string, found: Findings): void {
   }
 }
 
+function checkCookies(cookies: unknown, path: string, found: Findings): void {
+  if (!Array.isArray(cookies)) {
+    rejectTokens(cookies, path, found);
+    return;
+  }
+  cookies.forEach((cookie: unknown, i) => {
+    const cookiePath = `${path}[${i}]`;
+    if (!isRecord(cookie)) {
+      rejectTokens(cookie, cookiePath, found);
+      return;
+    }
+    for (const [key, value] of Object.entries(cookie)) {
+      if (COOKIE_TEXT_FIELDS.has(key)) {
+        collectEnvNames(value, found);
+      } else {
+        rejectTokens(value, `${cookiePath}.${key}`, found);
+      }
+    }
+  });
+}
+
 // Steps are not validated by the loader, so any shape must be tolerated here.
 function checkSteps(steps: unknown, path: string, found: Findings): void {
   if (!Array.isArray(steps)) {
@@ -87,6 +110,8 @@ function checkSteps(steps: unknown, path: string, found: Findings): void {
         checkCondition(value, `${stepPath}.condition`, found);
       } else if (key === 'with') {
         checkParams(value, `${stepPath}.with`, found);
+      } else if (key === 'cookies') {
+        checkCookies(value, `${stepPath}.cookies`, found);
       } else if (CHILD_STEP_FIELDS.has(key)) {
         checkSteps(value, `${stepPath}.${key}`, found);
       } else {

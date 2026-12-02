@@ -63,6 +63,7 @@ vi.mock('./assert', async (importOriginal) => ({
 
 vi.mock('./session', () => ({
   saveStorageState: vi.fn().mockResolvedValue(undefined),
+  addCookies: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('./use', () => ({
@@ -100,7 +101,7 @@ import {
   assertEquals,
   AssertionConfigError,
 } from './assert';
-import { saveStorageState } from './session';
+import { addCookies, saveStorageState } from './session';
 import { generateValue } from './generate';
 import { useAction } from './use';
 
@@ -153,6 +154,7 @@ describe('dispatch — uniform (step, context, page, browser, logger) routes', (
     ['assert-count', assertCount as ReturnType<typeof vi.fn>],
     ['assert-equals', assertEquals as ReturnType<typeof vi.fn>],
     ['save-storage-state', saveStorageState as ReturnType<typeof vi.fn>],
+    ['add-cookies', addCookies as ReturnType<typeof vi.fn>],
     ['generate-value', generateValue as ReturnType<typeof vi.fn>],
   ];
 

@@ -62,6 +62,19 @@ describe('validateTokens — environment variables', () => {
     );
   });
 
+  it('collects variables referenced by cookie string fields', () => {
+    const steps = [
+      {
+        action: 'add-cookies',
+        cookies: [{ name: 'sid', value: '{{env.SID}}', domain: '{{env.HOST}}', path: '/' }],
+      },
+    ];
+    expect(() => validateTokens(config(steps), { SID: 'x', HOST: 'h' })).not.toThrow();
+    expect(() => validateTokens(config(steps), {})).toThrow(
+      /^Missing environment variable\(s\): SID, HOST$/,
+    );
+  });
+
   it('collects a variable referenced only by ifExists', () => {
     const steps = [{ action: 'click', ifExists: '#{{env.ROW}}' }];
     expect(() => validateTokens(config(steps), {})).toThrow(
@@ -98,6 +111,9 @@ describe('validateTokens — misplaced tokens', () => {
     ['steps[0].with.a[0]', { with: { a: ['{{ctx.x}}'] } }],
     ['steps[0].items[0].path', { items: [{ path: '/{{ctx.id}}' }] }],
     ['steps[0].as', { as: '{{ctx.name}}' }],
+    ['steps[0].cookies[0].sameSite', { cookies: [{ name: 'a', sameSite: '{{env.PW}}' }] }],
+    ['steps[0].cookies', { cookies: '{{env.PW}}' }],
+    ['steps[0].cookies[1]', { cookies: [{ name: 'a' }, '{{ctx.x}}'] }],
     ['steps[0].condition.type', { condition: { type: '{{ctx.t}}' } }],
     ['steps[0].condition', { condition: '{{ctx.t}}' }],
     ['steps[0].steps', { steps: '{{ctx.t}}' }],

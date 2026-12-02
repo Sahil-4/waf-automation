@@ -46,6 +46,7 @@ export type ActionType =
   | 'assert-count'
   | 'assert-equals'
   | 'save-storage-state'
+  | 'add-cookies'
   | 'generate-value'
   | 'use';
 
@@ -80,6 +81,24 @@ export interface Step {
    * the first attempt. A retried click can click twice, so use it only where that is harmless.
    */
   retry?: { times: number; delayMs?: number };
+  /**
+   * `add-cookies` only. Mirrors Playwright's cookie shape; each needs a `url`, or a `domain` and
+   * `path`. `name`, `value`, `url`, `domain` and `path` take `{{ctx.*}}`/`{{env.*}}` tokens.
+   * Quote values: an unquoted YAML `true` or `123` is not a string and Playwright rejects it.
+   * The cookie only reaches requests made after this step, so it cannot affect the page that
+   * `browser-open`'s own `argument` loads.
+   */
+  cookies?: Array<{
+    name: string;
+    value: string;
+    url?: string;
+    domain?: string;
+    path?: string;
+    expires?: number;
+    httpOnly?: boolean;
+    secure?: boolean;
+    sameSite?: 'Strict' | 'Lax' | 'None';
+  }>;
   condition?: Condition;
   steps?: Step[];
   elseSteps?: Step[];

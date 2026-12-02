@@ -31,7 +31,7 @@ import {
   AssertionConfigError,
 } from './assert';
 import { runWithResponseWait } from './response';
-import { saveStorageState } from './session';
+import { addCookies, saveStorageState } from './session';
 import { generateValue } from './generate';
 import { useAction } from './use';
 import { withRetry } from '../retry';
@@ -209,6 +209,10 @@ export async function dispatch(
 
     case 'save-storage-state':
       await saveStorageState(step, context, page, browser, logger);
+      return {};
+
+    case 'add-cookies':
+      await addCookies(step, context, page, browser, logger);
       return {};
 
     case 'generate-value':
