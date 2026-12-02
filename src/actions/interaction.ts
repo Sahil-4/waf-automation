@@ -1,3 +1,4 @@
+import path from 'path';
 import type { Browser, Page } from 'playwright';
 import type { Step } from '../index';
 import type { RuntimeContext } from '../context';
@@ -89,6 +90,22 @@ export async function hover(
   logger.info(`Hovering over "${selector}"`);
   await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
   await page.hover(selector, { timeout: step.timeout });
+}
+
+/** Sets one file on a plain `<input type="file">`. The path resolves from the working directory. */
+export async function setInputFiles(
+  step: Step,
+  _context: RuntimeContext,
+  page: Page,
+  _browser: Browser,
+  logger: Logger,
+): Promise<void> {
+  const selector = resolveSelector(step);
+  const filePath = path.resolve(step.argument ?? '');
+  logger.info(`Setting input files for "${selector}" → "${filePath}"`);
+  // `attached`, not visible: the real file input is usually hidden behind a styled button
+  await page.waitForSelector(selector, { state: 'attached', timeout: step.timeout ?? 10000 });
+  await page.setInputFiles(selector, filePath, { timeout: step.timeout });
 }
 
 export async function scroll(

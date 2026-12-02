@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Browser, Page } from 'playwright';
-import { click, typeText, clear, selectOption, hover } from './interaction';
+import path from 'path';
+import { click, typeText, clear, selectOption, hover, setInputFiles } from './interaction';
 import { scrapeText, scrapeAttribute } from './read';
 import { waitForNavigation } from './wait';
 import { RuntimeContext } from '../context';
@@ -16,6 +17,7 @@ function fakePage() {
     fill: done(),
     selectOption: done(),
     hover: done(),
+    setInputFiles: done(),
     textContent: done(),
     getAttribute: done(),
   };
@@ -68,6 +70,27 @@ describe.each([
     const page = await runHandler(handler, { timeout });
 
     expect(page.waitForSelector).toHaveBeenCalledWith('#x', { timeout: expected });
+  });
+});
+
+describe('set-input-files', () => {
+  it('waits for the input to be attached, then sets the resolved path, with step.timeout on both', async () => {
+    const page = await runHandler(setInputFiles, { argument: 'files/cv.pdf', timeout: 123 });
+
+    expect(page.waitForSelector).toHaveBeenCalledWith('#x', { state: 'attached', timeout: 123 });
+    expect(page.setInputFiles).toHaveBeenCalledWith('#x', path.resolve('files/cv.pdf'), {
+      timeout: 123,
+    });
+    expect(page.waitForSelector.mock.invocationCallOrder[0]).toBeLessThan(
+      page.setInputFiles.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('keeps 10000 for the wait and the Playwright default for the action', async () => {
+    const page = await runHandler(setInputFiles, { argument: '/abs/cv.pdf' });
+
+    expect(page.waitForSelector).toHaveBeenCalledWith('#x', { state: 'attached', timeout: 10000 });
+    expect(page.setInputFiles).toHaveBeenCalledWith('#x', '/abs/cv.pdf', { timeout: undefined });
   });
 });
 

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
+import fs from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import {
   click,
@@ -8,6 +10,7 @@ import {
   pressKey,
   selectOption,
   hover,
+  setInputFiles,
   scroll,
 } from '../../src/actions/interaction';
 import { RuntimeContext } from '../../src/context';
@@ -188,5 +191,67 @@ describe('scroll', () => {
     await scroll({ action: 'scroll', argument: '250' }, makeContext(), page, browser, new Logger());
     const after = await page.evaluate(() => window.scrollY);
     expect(after - before).toBeCloseTo(250, 0);
+  });
+});
+
+describe('set-input-files', () => {
+  const uploadUrl = 'file://' + path.resolve(__dirname, '../fixtures/upload-page.html');
+  let tmpDir: string;
+  let filePath: string;
+
+  beforeAll(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'waf-upload-'));
+    filePath = path.join(tmpDir, 'resume.txt');
+    await fs.writeFile(filePath, 'file body');
+  });
+
+  afterAll(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  beforeEach(async () => {
+    await page.goto(uploadUrl);
+  });
+
+  function upload(selector: string, argument: string, timeout?: number): Promise<void> {
+    return setInputFiles(
+      { action: 'set-input-files', selector, argument, timeout },
+      makeContext(),
+      page,
+      browser,
+      new Logger(),
+    );
+  }
+
+  it('gives the page the file, name and content', async () => {
+    await upload('#visible-upload', filePath);
+
+    await expect
+      .poll(() => page.textContent('#result'))
+      .toBe('visible-upload|resume.txt|file body');
+  });
+
+  it('resolves a relative path from the working directory', async () => {
+    await upload('#visible-upload', path.relative(process.cwd(), filePath));
+
+    await expect
+      .poll(() => page.textContent('#result'))
+      .toBe('visible-upload|resume.txt|file body');
+  });
+
+  it('works on a file input that is hidden', async () => {
+    await upload('#hidden-upload', filePath);
+
+    await expect.poll(() => page.textContent('#result')).toBe('hidden-upload|resume.txt|file body');
+  });
+
+  it('fails with the file error when the file does not exist', async () => {
+    await expect(upload('#visible-upload', path.join(tmpDir, 'nope.txt'))).rejects.toThrow(
+      /ENOENT/,
+    );
+  });
+
+  it('fails when the element is not a file input', async () => {
+    await expect(upload('#text-field', filePath, 300)).rejects.toThrow(/Timeout 300ms/);
   });
 });

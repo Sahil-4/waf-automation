@@ -5,7 +5,16 @@ import type { Logger } from '../logger';
 import type { BrowserHandle } from './browser';
 import { browserOpen, browserClose } from './browser';
 import { navigate, reload, goBack } from './navigation';
-import { click, typeText, clear, pressKey, selectOption, hover, scroll } from './interaction';
+import {
+  click,
+  typeText,
+  clear,
+  pressKey,
+  selectOption,
+  hover,
+  setInputFiles,
+  scroll,
+} from './interaction';
 import { waitForSelector, waitForNavigation, waitForTimeout } from './wait';
 import { scrapeText, scrapeAttribute, scrapeAll, elementExists } from './read';
 import { storeValue, logMessage } from './context';
@@ -111,6 +120,9 @@ export async function dispatch(
       return {};
     case 'hover':
       await hover(step, context, page, browser, logger);
+      return {};
+    case 'set-input-files':
+      await setInputFiles(step, context, page, browser, logger);
       return {};
     case 'scroll':
       await scroll(step, context, page, browser, logger);

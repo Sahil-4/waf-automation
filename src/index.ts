@@ -21,6 +21,7 @@ export type ActionType =
   | 'press-key'
   | 'select-option'
   | 'hover'
+  | 'set-input-files'
   | 'scroll'
   | 'wait-for-selector'
   | 'wait-for-navigation'

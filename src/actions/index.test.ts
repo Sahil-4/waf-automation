@@ -21,6 +21,7 @@ vi.mock('./interaction', () => ({
   pressKey: vi.fn().mockResolvedValue(undefined),
   selectOption: vi.fn().mockResolvedValue(undefined),
   hover: vi.fn().mockResolvedValue(undefined),
+  setInputFiles: vi.fn().mockResolvedValue(undefined),
   scroll: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./wait', () => ({
@@ -74,7 +75,16 @@ vi.mock('./generate', () => ({
 
 import { browserOpen, browserClose } from './browser';
 import { navigate, reload, goBack } from './navigation';
-import { click, typeText, clear, pressKey, selectOption, hover, scroll } from './interaction';
+import {
+  click,
+  typeText,
+  clear,
+  pressKey,
+  selectOption,
+  hover,
+  setInputFiles,
+  scroll,
+} from './interaction';
 import { waitForSelector, waitForNavigation, waitForTimeout } from './wait';
 import { scrapeText, scrapeAttribute, scrapeAll, elementExists } from './read';
 import { storeValue, logMessage } from './context';
@@ -121,6 +131,7 @@ describe('dispatch — uniform (step, context, page, browser, logger) routes', (
     ['press-key', pressKey as ReturnType<typeof vi.fn>],
     ['select-option', selectOption as ReturnType<typeof vi.fn>],
     ['hover', hover as ReturnType<typeof vi.fn>],
+    ['set-input-files', setInputFiles as ReturnType<typeof vi.fn>],
     ['scroll', scroll as ReturnType<typeof vi.fn>],
     ['wait-for-selector', waitForSelector as ReturnType<typeof vi.fn>],
     ['wait-for-navigation', waitForNavigation as ReturnType<typeof vi.fn>],
