@@ -22,6 +22,8 @@ export type ActionType =
   | 'select-option'
   | 'hover'
   | 'set-input-files'
+  | 'set-checked'
+  | 'scroll-into-view'
   | 'scroll'
   | 'wait-for-selector'
   | 'wait-for-navigation'

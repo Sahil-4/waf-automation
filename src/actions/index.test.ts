@@ -22,6 +22,8 @@ vi.mock('./interaction', () => ({
   selectOption: vi.fn().mockResolvedValue(undefined),
   hover: vi.fn().mockResolvedValue(undefined),
   setInputFiles: vi.fn().mockResolvedValue(undefined),
+  setChecked: vi.fn().mockResolvedValue(undefined),
+  scrollIntoView: vi.fn().mockResolvedValue(undefined),
   scroll: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./wait', () => ({
@@ -84,6 +86,8 @@ import {
   selectOption,
   hover,
   setInputFiles,
+  setChecked,
+  scrollIntoView,
   scroll,
 } from './interaction';
 import { waitForSelector, waitForNavigation, waitForTimeout } from './wait';
@@ -133,6 +137,8 @@ describe('dispatch — uniform (step, context, page, browser, logger) routes', (
     ['select-option', selectOption as ReturnType<typeof vi.fn>],
     ['hover', hover as ReturnType<typeof vi.fn>],
     ['set-input-files', setInputFiles as ReturnType<typeof vi.fn>],
+    ['set-checked', setChecked as ReturnType<typeof vi.fn>],
+    ['scroll-into-view', scrollIntoView as ReturnType<typeof vi.fn>],
     ['scroll', scroll as ReturnType<typeof vi.fn>],
     ['wait-for-selector', waitForSelector as ReturnType<typeof vi.fn>],
     ['wait-for-navigation', waitForNavigation as ReturnType<typeof vi.fn>],

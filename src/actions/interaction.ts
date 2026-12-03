@@ -108,6 +108,43 @@ export async function setInputFiles(
   await page.setInputFiles(selector, filePath, { timeout: step.timeout });
 }
 
+/** Checks or unchecks a checkbox or radio. `argument` must be the string "true" or "false". */
+export async function setChecked(
+  step: Step,
+  _context: RuntimeContext,
+  page: Page,
+  _browser: Browser,
+  logger: Logger,
+): Promise<void> {
+  const selector = resolveSelector(step);
+  // before the wait, so a bad value never costs a timeout
+  if (step.argument !== 'true' && step.argument !== 'false') {
+    throw new Error('set-checked requires argument to be "true" or "false"');
+  }
+  const checked = step.argument === 'true';
+  logger.info(`Setting "${selector}" checked: ${checked}`);
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
+  await page.setChecked(selector, checked, { timeout: step.timeout });
+}
+
+/** Scrolls the first element matching the selector into the viewport, if it is not already. */
+export async function scrollIntoView(
+  step: Step,
+  _context: RuntimeContext,
+  page: Page,
+  _browser: Browser,
+  logger: Logger,
+): Promise<void> {
+  const selector = resolveSelector(step);
+  logger.info(`Scrolling "${selector}" into view`);
+  // a handle rather than a locator: locators are strict and reject a selector with two matches
+  const element = await page.waitForSelector(selector, {
+    state: 'attached',
+    timeout: step.timeout ?? 10000,
+  });
+  await element.scrollIntoViewIfNeeded({ timeout: step.timeout });
+}
+
 export async function scroll(
   step: Step,
   _context: RuntimeContext,

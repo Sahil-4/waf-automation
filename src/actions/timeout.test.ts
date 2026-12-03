@@ -1,7 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Browser, Page } from 'playwright';
 import path from 'path';
-import { click, typeText, clear, selectOption, hover, setInputFiles } from './interaction';
+import {
+  click,
+  typeText,
+  clear,
+  selectOption,
+  hover,
+  setInputFiles,
+  setChecked,
+  scrollIntoView,
+} from './interaction';
 import { scrapeText, scrapeAttribute } from './read';
 import { waitForNavigation } from './wait';
 import { RuntimeContext } from '../context';
@@ -18,6 +27,7 @@ function fakePage() {
     selectOption: done(),
     hover: done(),
     setInputFiles: done(),
+    setChecked: done(),
     textContent: done(),
     getAttribute: done(),
   };
@@ -91,6 +101,92 @@ describe('set-input-files', () => {
 
     expect(page.waitForSelector).toHaveBeenCalledWith('#x', { state: 'attached', timeout: 10000 });
     expect(page.setInputFiles).toHaveBeenCalledWith('#x', '/abs/cv.pdf', { timeout: undefined });
+  });
+});
+
+describe('set-checked', () => {
+  it.each([
+    ['true', true],
+    ['false', false],
+  ])('sets %s, with step.timeout on the wait and the action', async (argument, checked) => {
+    const page = await runHandler(setChecked, { argument, timeout: 123 });
+
+    expect(page.waitForSelector).toHaveBeenCalledWith('#x', { timeout: 123 });
+    expect(page.setChecked).toHaveBeenCalledWith('#x', checked, { timeout: 123 });
+  });
+
+  it('keeps 10000 for the wait and the Playwright default for the action', async () => {
+    const page = await runHandler(setChecked, { argument: 'true' });
+
+    expect(page.waitForSelector).toHaveBeenCalledWith('#x', { timeout: 10000 });
+    expect(page.setChecked).toHaveBeenCalledWith('#x', true, { timeout: undefined });
+  });
+
+  it.each(['yes', 'TRUE', '', undefined])(
+    'rejects argument %j before waiting',
+    async (argument) => {
+      const page = fakePage();
+      const logger = new Logger();
+      const context = new RuntimeContext(
+        { name: 't', browser: { headless: true }, steps: [] },
+        logger,
+      );
+
+      await expect(
+        setChecked(
+          { action: 'set-checked', selector: '#x', argument },
+          context,
+          page as unknown as Page,
+          null as unknown as Browser,
+          logger,
+        ),
+      ).rejects.toThrow('set-checked requires argument to be "true" or "false"');
+      expect(page.waitForSelector).not.toHaveBeenCalled();
+      expect(page.setChecked).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('scroll-into-view', () => {
+  async function runScroll(step: Partial<Step>) {
+    const scrollIntoViewIfNeeded = vi.fn().mockResolvedValue(undefined);
+    const page = { waitForSelector: vi.fn().mockResolvedValue({ scrollIntoViewIfNeeded }) };
+    const logger = new Logger();
+    const context = new RuntimeContext(
+      { name: 't', browser: { headless: true }, steps: [] },
+      logger,
+    );
+    await scrollIntoView(
+      { action: 'scroll-into-view', selector: '#x', ...step },
+      context,
+      page as unknown as Page,
+      null as unknown as Browser,
+      logger,
+    );
+    return { page, scrollIntoViewIfNeeded };
+  }
+
+  it('waits for the element to be attached, then scrolls it, with step.timeout on both', async () => {
+    const { page, scrollIntoViewIfNeeded } = await runScroll({ timeout: 123 });
+
+    expect(page.waitForSelector).toHaveBeenCalledWith('#x', { state: 'attached', timeout: 123 });
+    expect(scrollIntoViewIfNeeded).toHaveBeenCalledWith({ timeout: 123 });
+    expect(page.waitForSelector.mock.invocationCallOrder[0]).toBeLessThan(
+      scrollIntoViewIfNeeded.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('keeps 10000 for the wait and the Playwright default for the scroll', async () => {
+    const { page, scrollIntoViewIfNeeded } = await runScroll({});
+
+    expect(page.waitForSelector).toHaveBeenCalledWith('#x', { state: 'attached', timeout: 10000 });
+    expect(scrollIntoViewIfNeeded).toHaveBeenCalledWith({ timeout: undefined });
+  });
+
+  it('prefixes an xpath selector', async () => {
+    const { page } = await runScroll({ selector: '//a', selectorType: 'xpath' });
+
+    expect(page.waitForSelector).toHaveBeenCalledWith('xpath=//a', expect.anything());
   });
 });
 

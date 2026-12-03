@@ -13,6 +13,8 @@ import {
   selectOption,
   hover,
   setInputFiles,
+  setChecked,
+  scrollIntoView,
   scroll,
 } from './interaction';
 import { waitForSelector, waitForNavigation, waitForTimeout } from './wait';
@@ -123,6 +125,12 @@ export async function dispatch(
       return {};
     case 'set-input-files':
       await setInputFiles(step, context, page, browser, logger);
+      return {};
+    case 'set-checked':
+      await setChecked(step, context, page, browser, logger);
+      return {};
+    case 'scroll-into-view':
+      await scrollIntoView(step, context, page, browser, logger);
       return {};
     case 'scroll':
       await scroll(step, context, page, browser, logger);

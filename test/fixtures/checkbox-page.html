@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Checkbox page</title>
+  </head>
+  <body>
+    <input id="terms" type="checkbox" />
+    <input id="newsletter" type="checkbox" checked />
+    <label>
+      <input id="styled" type="checkbox" style="display: none" />
+      <span>custom toggle</span>
+    </label>
+    <input id="text-field" type="text" />
+    <p id="changes">0</p>
+    <script>
+      // counts change events, so a test can tell a real toggle from a no-op
+      let changes = 0;
+      for (const input of document.querySelectorAll('input[type="checkbox"]')) {
+        input.addEventListener('change', () => {
+          document.getElementById('changes').textContent = String(++changes);
+        });
+      }
+    </script>
+  </body>
+</html>

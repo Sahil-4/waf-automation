@@ -11,6 +11,8 @@ import {
   selectOption,
   hover,
   setInputFiles,
+  setChecked,
+  scrollIntoView,
   scroll,
 } from '../../src/actions/interaction';
 import { RuntimeContext } from '../../src/context';
@@ -253,5 +255,108 @@ describe('set-input-files', () => {
 
   it('fails when the element is not a file input', async () => {
     await expect(upload('#text-field', filePath, 300)).rejects.toThrow(/Timeout 300ms/);
+  });
+});
+
+describe('set-checked', () => {
+  const checkboxUrl = 'file://' + path.resolve(__dirname, '../fixtures/checkbox-page.html');
+
+  beforeEach(async () => {
+    await page.goto(checkboxUrl);
+  });
+
+  function check(selector: string, argument: string | undefined, timeout?: number): Promise<void> {
+    return setChecked(
+      { action: 'set-checked', selector, argument, timeout },
+      makeContext(),
+      page,
+      browser,
+      new Logger(),
+    );
+  }
+
+  it('checks and unchecks, observed on the element', async () => {
+    await check('#terms', 'true');
+    expect(await page.isChecked('#terms')).toBe(true);
+
+    await check('#terms', 'false');
+    expect(await page.isChecked('#terms')).toBe(false);
+
+    await check('#newsletter', 'false');
+    expect(await page.isChecked('#newsletter')).toBe(false);
+  });
+
+  it('does not fire another change event when the box is already in that state', async () => {
+    await check('#terms', 'true');
+    await check('#terms', 'true');
+
+    await expect(page.textContent('#changes')).resolves.toBe('1');
+  });
+
+  it('rejects an argument that is not "true" or "false" and leaves the box alone', async () => {
+    await expect(check('#terms', 'yes')).rejects.toThrow('"true" or "false"');
+    expect(await page.isChecked('#terms')).toBe(false);
+  });
+
+  it('times out on a checkbox that is hidden, since a user could not click it either', async () => {
+    await expect(check('#styled', 'true', 300)).rejects.toThrow(/Timeout 300ms/);
+  });
+
+  it("fails with Playwright's message for an element that is not a checkbox", async () => {
+    await expect(check('#text-field', 'true', 1000)).rejects.toThrow(/Not a checkbox or radio/);
+  });
+});
+
+describe('scroll-into-view', () => {
+  const viewportHeight = 720;
+
+  async function inViewport(selector: string): Promise<boolean> {
+    const box = await page.locator(selector).first().boundingBox();
+    return box !== null && box.y >= 0 && box.y + box.height <= viewportHeight;
+  }
+
+  function scrollTo(selector: string, timeout?: number): Promise<void> {
+    return scrollIntoView(
+      { action: 'scroll-into-view', selector, timeout },
+      makeContext(),
+      page,
+      browser,
+      new Logger(),
+    );
+  }
+
+  it('brings an element from below the fold into the viewport', async () => {
+    expect(await inViewport('#bottom-marker')).toBe(false);
+
+    await scrollTo('#bottom-marker');
+
+    expect(await inViewport('#bottom-marker')).toBe(true);
+  });
+
+  it('scrolls the first element when the selector matches several', async () => {
+    await page.setContent(
+      '<div style="height:3000px"></div><i class="m">a</i><div style="height:3000px"></div><i class="m">b</i>',
+    );
+
+    await scrollTo('.m');
+
+    expect(await inViewport('.m')).toBe(true);
+    await expect(page.evaluate(() => window.scrollY)).resolves.toBeLessThan(4000);
+  });
+
+  it('supports an xpath selector', async () => {
+    await scrollIntoView(
+      { action: 'scroll-into-view', selector: '//div[@id="bottom-marker"]', selectorType: 'xpath' },
+      makeContext(),
+      page,
+      browser,
+      new Logger(),
+    );
+
+    expect(await inViewport('#bottom-marker')).toBe(true);
+  });
+
+  it('times out for an element that does not exist', async () => {
+    await expect(scrollTo('#nowhere', 300)).rejects.toThrow(/Timeout 300ms/);
   });
 });
