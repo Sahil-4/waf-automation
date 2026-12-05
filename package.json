@@ -1,6 +1,6 @@
 {
   "name": "waf-automation",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Web Automation Framework — general-purpose browser step executor",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
