@@ -1,15 +1,22 @@
 #!/usr/bin/env node
+import fs from 'fs';
 import path from 'path';
 import { Command } from 'commander';
 import { run } from './index';
 import { buildJsonReport, buildJUnitReport, writeReportFile } from './report';
+
+// Read at runtime, not imported, so this works both from src/ (ts-node) and dist/ (compiled)
+// without tsconfig's rootDir rejecting a path outside src/.
+const { version } = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'),
+) as { version: string };
 
 const program = new Command();
 
 program
   .name('waf')
   .description('Web Automation Framework — general-purpose browser step executor')
-  .version('0.1.0');
+  .version(version);
 
 program
   .command('run')
