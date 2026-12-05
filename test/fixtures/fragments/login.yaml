@@ -1,0 +1,12 @@
+steps:
+  - action: type
+    selector: '#email'
+    argument: '{{ctx.param.email}}'
+  - action: type
+    selector: '#password'
+    argument: '{{ctx.param.password}}'
+  - action: click
+    selector: '#login'
+finally:
+  - action: click
+    selector: '#logout'

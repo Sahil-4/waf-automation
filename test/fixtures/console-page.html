@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Console Page</title>
+  </head>
+  <body>
+    <button id="log-error">console.error</button>
+    <button id="throw">uncaught</button>
+    <button id="warn">console.warn</button>
+
+    <script>
+      const on = (id, handler) => document.getElementById(id).addEventListener('click', handler);
+      on('log-error', () => console.error('save failed'));
+      on('throw', () => {
+        throw new Error('kaboom');
+      });
+      on('warn', () => console.warn('only a warning'));
+    </script>
+  </body>
+</html>

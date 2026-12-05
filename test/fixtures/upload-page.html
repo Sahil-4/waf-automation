@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Upload page</title>
+  </head>
+  <body>
+    <input id="visible-upload" type="file" />
+    <input id="hidden-upload" type="file" style="display: none" />
+    <input id="text-field" type="text" />
+    <pre id="result"></pre>
+    <script>
+      // shows the name and content of the chosen file, so a test can see what the page received;
+      // reading the content is async, so a test must wait for #result
+      for (const input of document.querySelectorAll('input[type="file"]')) {
+        input.addEventListener('change', async () => {
+          const file = input.files[0];
+          document.getElementById('result').textContent =
+            `${input.id}|${file.name}|${await file.text()}`;
+        });
+      }
+    </script>
+  </body>
+</html>

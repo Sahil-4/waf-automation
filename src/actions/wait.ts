@@ -3,7 +3,7 @@ import type { Step } from '../index';
 import type { RuntimeContext } from '../context';
 import type { Logger } from '../logger';
 
-function resolveSelector(step: Step): string {
+export function resolveSelector(step: Step): string {
   const sel = step.selector ?? '';
   if (step.selectorType === 'xpath') {
     return sel.startsWith('xpath=') ? sel : `xpath=${sel}`;
@@ -21,18 +21,18 @@ export async function waitForSelector(
   const selector = resolveSelector(step);
   const timeout = step.timeout ?? 10000;
   logger.info(`Waiting for selector "${selector}" (timeout: ${timeout}ms)`);
-  await page.waitForSelector(selector, { timeout });
+  await page.waitForSelector(selector, { timeout, state: step.state ?? 'visible' });
 }
 
 export async function waitForNavigation(
-  _step: Step,
+  step: Step,
   _context: RuntimeContext,
   page: Page,
   _browser: Browser,
   logger: Logger,
 ): Promise<void> {
   logger.info('Waiting for navigation (networkidle)');
-  await page.waitForLoadState('networkidle');
+  await page.waitForLoadState('networkidle', { timeout: step.timeout });
 }
 
 export async function waitForTimeout(

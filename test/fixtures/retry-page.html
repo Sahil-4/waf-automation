@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Retry Page</title>
+  </head>
+  <body>
+    <button id="disabled" disabled>never enabled</button>
+    <button id="arm">start the timer</button>
+    <span id="result"></span>
+
+    <script>
+      // timed from a click, so page load speed does not change what a test sees
+      document.getElementById('arm').onclick = () => {
+        setTimeout(() => {
+          const button = document.createElement('button');
+          button.id = 'late';
+          button.textContent = 'late';
+          button.onclick = () => (document.getElementById('result').textContent = 'clicked');
+          document.body.appendChild(button);
+        }, 1500);
+      };
+    </script>
+  </body>
+</html>

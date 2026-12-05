@@ -1,0 +1,5 @@
+steps:
+  - action: click
+    selector: '[data-record="{{ctx.param.name}}"] .delete'
+  - action: assert-not-exists
+    selector: '[data-record="{{ctx.param.name}}"]'

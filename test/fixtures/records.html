@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Records</title>
+  </head>
+  <body>
+    <input id="email" type="text" />
+    <input id="password" type="password" />
+    <button id="login">Log in</button>
+    <button id="logout">Log out</button>
+    <input id="record-name" type="text" />
+    <button id="create">Create</button>
+    <ul id="records"></ul>
+    <!-- every action is appended here, so tests can check what happened and in what order -->
+    <span id="audit"></span>
+
+    <script>
+      let loggedIn = false;
+      const byId = (id) => document.getElementById(id);
+      const audit = (entry) => (byId('audit').textContent += entry + ';');
+
+      byId('login').onclick = () => {
+        loggedIn = true;
+        audit('login');
+      };
+      byId('logout').onclick = () => {
+        loggedIn = false;
+        audit('logout');
+      };
+      byId('create').onclick = () => {
+        const name = byId('record-name').value;
+        if (!loggedIn) return audit('denied create ' + name);
+        const row = document.createElement('li');
+        row.dataset.record = name;
+        row.innerHTML =
+          '<input class="title" /><button class="save">Save</button>' +
+          '<button class="delete">Delete</button>';
+        row.querySelector('.save').onclick = () =>
+          audit('edit ' + name + ' ' + row.querySelector('.title').value);
+        row.querySelector('.delete').onclick = () => {
+          if (!loggedIn) return audit('denied delete ' + name);
+          row.remove();
+          audit('delete ' + name);
+        };
+        byId('records').appendChild(row);
+        audit('create ' + name);
+      };
+    </script>
+  </body>
+</html>

@@ -27,7 +27,7 @@ export async function scrapeText(
   const selector = resolveSelector(step);
   const target = step.target ?? '';
   logger.info(`Scraping text from "${selector}" → ctx.${target}`);
-  await page.waitForSelector(selector, { timeout: 10000 });
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
   const text = await page.textContent(selector);
   context.set(target, text?.trim() ?? '');
 }
@@ -43,7 +43,7 @@ export async function scrapeAttribute(
   const attribute = step.argument ?? '';
   const target = step.target ?? '';
   logger.info(`Scraping attribute "${attribute}" from "${selector}" → ctx.${target}`);
-  await page.waitForSelector(selector, { timeout: 10000 });
+  await page.waitForSelector(selector, { timeout: step.timeout ?? 10000 });
   const value = await page.getAttribute(selector, attribute);
   context.set(target, value ?? '');
 }

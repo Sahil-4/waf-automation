@@ -5,12 +5,38 @@ import type { Logger } from '../logger';
 import type { BrowserHandle } from './browser';
 import { browserOpen, browserClose } from './browser';
 import { navigate, reload, goBack } from './navigation';
-import { click, typeText, clear, pressKey, selectOption, hover, scroll } from './interaction';
+import {
+  click,
+  typeText,
+  clear,
+  pressKey,
+  selectOption,
+  hover,
+  setInputFiles,
+  setChecked,
+  scrollIntoView,
+  scroll,
+} from './interaction';
 import { waitForSelector, waitForNavigation, waitForTimeout } from './wait';
 import { scrapeText, scrapeAttribute, scrapeAll, elementExists } from './read';
 import { storeValue, logMessage } from './context';
 import { saveToFile, screenshot } from './output';
 import { loopAction, ifAction, ifElseAction, breakAction } from './control';
+import {
+  assertText,
+  assertVisible,
+  assertNotExists,
+  assertUrl,
+  assertValue,
+  assertCount,
+  assertEquals,
+  AssertionConfigError,
+} from './assert';
+import { runWithResponseWait } from './response';
+import { addCookies, saveStorageState } from './session';
+import { generateValue } from './generate';
+import { useAction } from './use';
+import { withRetry } from '../retry';
 
 export type ExecuteStepsFn = (
   steps: Step[],
@@ -22,6 +48,28 @@ export type ExecuteStepsFn = (
 
 export interface DispatchResult {
   browserHandle?: BrowserHandle;
+  softFailure?: string;
+}
+
+async function runAssertion(
+  assertion: typeof assertText,
+  step: Step,
+  context: RuntimeContext,
+  page: Page,
+  browser: Browser,
+  logger: Logger,
+): Promise<DispatchResult> {
+  try {
+    await assertion(step, context, page, browser, logger);
+    return {};
+  } catch (err) {
+    if (!step.soft || err instanceof AssertionConfigError) {
+      throw err;
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    logger.warn(`Soft assertion failed: ${message}`);
+    return { softFailure: message };
+  }
 }
 
 export async function dispatch(
@@ -53,7 +101,12 @@ export async function dispatch(
       return {};
 
     case 'click':
-      await click(step, context, page, browser, logger);
+      // validation rejects `retry` with `waitForResponse`, so only one of the two applies
+      if (step.retry) {
+        await withRetry(step, logger, () => click(step, context, page, browser, logger));
+      } else {
+        await runWithResponseWait(click, step, context, page, browser, logger);
+      }
       return {};
     case 'type':
       await typeText(step, context, page, browser, logger);
@@ -62,7 +115,7 @@ export async function dispatch(
       await clear(step, context, page, browser, logger);
       return {};
     case 'press-key':
-      await pressKey(step, context, page, browser, logger);
+      await runWithResponseWait(pressKey, step, context, page, browser, logger);
       return {};
     case 'select-option':
       await selectOption(step, context, page, browser, logger);
@@ -70,18 +123,41 @@ export async function dispatch(
     case 'hover':
       await hover(step, context, page, browser, logger);
       return {};
+    case 'set-input-files':
+      await setInputFiles(step, context, page, browser, logger);
+      return {};
+    case 'set-checked':
+      await setChecked(step, context, page, browser, logger);
+      return {};
+    case 'scroll-into-view':
+      await scrollIntoView(step, context, page, browser, logger);
+      return {};
     case 'scroll':
       await scroll(step, context, page, browser, logger);
       return {};
 
     case 'wait-for-selector':
-      await waitForSelector(step, context, page, browser, logger);
+      if (step.retry) {
+        await withRetry(step, logger, () => waitForSelector(step, context, page, browser, logger));
+      } else {
+        await waitForSelector(step, context, page, browser, logger);
+      }
       return {};
     case 'wait-for-navigation':
-      await waitForNavigation(step, context, page, browser, logger);
+      if (step.retry) {
+        await withRetry(step, logger, () =>
+          waitForNavigation(step, context, page, browser, logger),
+        );
+      } else {
+        await waitForNavigation(step, context, page, browser, logger);
+      }
       return {};
     case 'wait-for-timeout':
-      await waitForTimeout(step, context, page, browser, logger);
+      if (step.retry) {
+        await withRetry(step, logger, () => waitForTimeout(step, context, page, browser, logger));
+      } else {
+        await waitForTimeout(step, context, page, browser, logger);
+      }
       return {};
 
     case 'scrape-text':
@@ -122,6 +198,37 @@ export async function dispatch(
       return {};
     case 'break':
       await breakAction(step, context, page, browser, logger);
+      return {};
+
+    case 'assert-text':
+      return runAssertion(assertText, step, context, page, browser, logger);
+    case 'assert-visible':
+      return runAssertion(assertVisible, step, context, page, browser, logger);
+    case 'assert-not-exists':
+      return runAssertion(assertNotExists, step, context, page, browser, logger);
+    case 'assert-url':
+      return runAssertion(assertUrl, step, context, page, browser, logger);
+    case 'assert-value':
+      return runAssertion(assertValue, step, context, page, browser, logger);
+    case 'assert-count':
+      return runAssertion(assertCount, step, context, page, browser, logger);
+    case 'assert-equals':
+      return runAssertion(assertEquals, step, context, page, browser, logger);
+
+    case 'save-storage-state':
+      await saveStorageState(step, context, page, browser, logger);
+      return {};
+
+    case 'add-cookies':
+      await addCookies(step, context, page, browser, logger);
+      return {};
+
+    case 'generate-value':
+      generateValue(step, context, page, browser, logger);
+      return {};
+
+    case 'use':
+      await useAction(step, context, page, browser, logger, config, executeStepsFn);
       return {};
 
     default: {
