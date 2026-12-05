@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/Sahil-4/waf-automation/compare/waf-automation-v0.2.0...waf-automation-v0.3.0) (2026-12-05)
+
+
+### Features
+
+* add assertions, resilience, and run-reporting features to the step executor ([fab4e6b](https://github.com/Sahil-4/waf-automation/commit/fab4e6b15c64bcd5a698803961e3859d1246987d))
+
 ## [0.2.0](https://github.com/Sahil-4/waf-automation/compare/waf-automation-v0.1.0...waf-automation-v0.2.0) (2026-08-16)
 
 
