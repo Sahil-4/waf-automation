@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/Sahil-4/waf-automation/compare/waf-automation-v0.3.0...waf-automation-v0.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* read the CLI version from package.json instead of a hardcoded string ([4f60913](https://github.com/Sahil-4/waf-automation/commit/4f609139998ced79a1fae63eabff87ef9ade2919))
+
 ## [0.3.0](https://github.com/Sahil-4/waf-automation/compare/waf-automation-v0.2.0...waf-automation-v0.3.0) (2026-12-05)
 
 
